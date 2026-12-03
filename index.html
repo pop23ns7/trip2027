@@ -181,6 +181,47 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 .priv{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--ok);background:var(--okBg);border-radius:99px;padding:2px 8px}
 .shr{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--blue);background:var(--soft);border-radius:99px;padding:2px 8px}
 @media (prefers-reduced-motion:no-preference){.sheet.open .pane{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.6}}}
+
+/* ===== 小動畫：只在手機沒開「減少動態效果」時播放；.anim 只在切換頁面或日期時加上，背景同步重畫不會重播 ===== */
+.dot.off{background:#b8c4cf}
+.dicon{display:inline-block;margin-left:6px;font-size:1em}
+.pulse{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--red);margin-left:8px;vertical-align:middle}
+.ckd{width:24px;height:24px}
+.snow{position:fixed;inset:0;pointer-events:none;z-index:80;overflow:hidden}
+.snow i{position:absolute;top:-30px;font-style:normal;font-size:22px;opacity:0;color:#5d9bf0;text-shadow:0 0 3px #fff}
+.sign .dicon{font-size:.75em}
+@media (prefers-reduced-motion:no-preference){
+ .anim #view{animation:fadeIn .2s ease-out}
+ @keyframes fadeIn{from{opacity:0}}
+ .anim .rt{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s ease-in-out .15s forwards}
+ @keyframes draw{to{stroke-dashoffset:0}}
+ .anim .pt{opacity:0;transform-box:fill-box;transform-origin:center;animation:popIn .35s cubic-bezier(.3,1.6,.6,1) forwards;animation-delay:var(--d,0s)}
+ @keyframes popIn{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
+ .anim .sun{transform-box:fill-box;transform-origin:left center;animation:grow .9s ease-out}
+ @keyframes grow{from{transform:scaleX(0)}}
+ .anim .blink{animation:blink .45s ease-in-out .9s 4 alternate}
+ @keyframes blink{to{opacity:.15}}
+ .anim .bar-h i{animation:barIn 1s ease-out}
+ @keyframes barIn{from{width:0}}
+ .anim .bar-h i.over{animation:barIn 1s ease-out,shake .4s ease-in-out 1s 2}
+ @keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
+ .anim .wig{display:inline-block;animation:wig .5s ease-in-out .3s 2}
+ .toast .wig{display:inline-block;animation:wig .5s ease-in-out .2s 2}
+ @keyframes wig{25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
+ .anim .okck path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .6s ease-out .3s forwards}
+ .toast{transition:opacity .2s,transform .25s ease-out;transform:translate(-50%,24px)}
+ .toast.on{transform:translate(-50%,0)}
+ .pulse{animation:breathe 2s ease-in-out infinite}
+ @keyframes breathe{50%{opacity:.25;transform:scale(.7)}}
+ .pop .ckd path,.pop.ckd path{stroke-dasharray:1;stroke-dashoffset:1;animation:draw .4s ease-out forwards}
+ .pop.ck,.chk.pop input{animation:popIn .3s cubic-bezier(.3,1.6,.6,1)}
+ .dot.spin{box-shadow:0 0 0 2px rgba(255,212,90,.35);animation:spin 1s linear infinite;background:conic-gradient(#ffd45a 0 75%,transparent 0)}
+ @keyframes spin{to{transform:rotate(360deg)}}
+ .anim .dicon{animation:bounce .6s cubic-bezier(.3,1.6,.6,1) .2s both}
+ @keyframes bounce{from{transform:translateY(-8px) scale(.6);opacity:0}}
+ .snow i{animation:fall 2.4s ease-in forwards;animation-delay:var(--d)}
+ @keyframes fall{0%{opacity:0;transform:translateY(0) rotate(0)}10%{opacity:1}100%{opacity:0;transform:translateY(80vh) rotate(200deg)}}
+}
 @media print{header.top,nav.tabs,.qbar,.fab{display:none}body{padding:0}}
 </style>
 </head>
@@ -197,7 +238,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 <div class="sheet" id="sheet"><div class="pane"><div class="hd"><b id="shT"></b><button class="btn sm" type="button" data-close>關閉</button></div><div id="shB"></div></div></div>
 <div class="full" id="full"><div class="bar"><b id="fuT"></b><button class="btn sm" type="button" id="fuX" style="background:#333;color:#fff;border-color:#555">關閉</button></div><div class="body" id="fuB"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data.enc.js?v=10"></script>
+<script src="data.enc.js?v=11"></script>
 <script>
 /* 行程資料是加密的：用專屬連結裡的 t 解開；金鑰只存在這支手機 */
 (async()=>{const K='hkd27v2:t',u=new URL(location.href);let t=u.searchParams.get('t');
@@ -208,7 +249,7 @@ if(!t||!window.TRIP_ENC||!(window.crypto&&crypto.subtle))return lock('請用私�
 try{const key=await crypto.subtle.importKey('raw',b(t),'AES-GCM',false,['decrypt']);
 const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(TRIP_ENC.iv)},key,b(TRIP_ENC.ct));
 window.TRIP=JSON.parse(new TextDecoder().decode(pt))}catch(e){localStorage.removeItem(K);return lock('專屬連結不完整或已更換，請重新點一次最新的專屬連結。')}
-const s=document.createElement('script');s.src='app.js?v=10';document.body.appendChild(s)})();
+const s=document.createElement('script');s.src='app.js?v=11';document.body.appendChild(s)})();
 </script>
 </body>
 </html>
