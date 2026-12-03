@@ -387,10 +387,15 @@ function stopList(l,edit,i){
 function vPlan(){
   const mAll=load('planMapAll');
   let h=`<div class="card"><h2><span>${mAll?'全程路線':`第${sel+1}天路線・${md(DAYS[sel].d)}（${wd(DAYS[sel].d)}）`}</span><button class="btn sm" type="button" data-act="mapAll">${mAll?'看選取的這一天':'看全程'}</button></h2>${mAll?routeMap(null):routeMap(sel)+dayRoute(sel)}</div>`;
-  h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；每一站都能寫備註。標「固定」的是已付款或已預約的項目，移動前會提醒。每天可以切換 A 正常／B 備案。</p></div>`;
-  h+=DAYS.map((d,i)=>{const all=dayStopsAll(i),ho=hotelOf(i);return `<details class="day" ${i===sel?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b></span><span class="pill">${all.length} 站</span></summary><div class="in">
-   <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・原本規劃車程：${esc(d.drive)}</div>${checkCard(i,true)}${dayRoute(i)}${stopList(all,true,i)}
-   <div class="btns"><button class="btn sm" type="button" data-addstop="${i}">＋新增地點</button><button class="btn sm" type="button" data-swap="${i}">和別天對調</button><button class="btn sm" type="button" data-hoteldays="${i}">住宿</button><button class="btn sm" type="button" data-daynote="${i}">這天的備註</button></div></div></details>`}).join('');
+  // 選取的那天放最上面並展開；前面的天數收成一條（可點開）；後面的天數各自收起
+  const spots=i=>dayStops(i).filter(s=>s.ty!=='交通'&&s.ty!=='住宿').length;
+  const day=(i,open)=>{const d=DAYS[i],all=dayStopsAll(i),ho=hotelOf(i),n=spots(i);return `<details class="day" ${open?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b></span><span class="pill" style="white-space:nowrap">${n?`當天景點有 ${n} 站`:'當天沒有排景點'}</span></summary><div class="in">
+   <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・原本規劃車程：${esc(d.drive)}</div>${checkCard(i,true)}${i===sel&&!mAll?'':dayRoute(i)}${stopList(all,true,i)}
+   <div class="btns"><button class="btn sm" type="button" data-addstop="${i}">＋新增地點</button><button class="btn sm" type="button" data-swap="${i}">和別天對調</button><button class="btn sm" type="button" data-hoteldays="${i}">住宿</button><button class="btn sm" type="button" data-daynote="${i}">這天的備註</button></div></div></details>`};
+  if(sel>0)h+=`<details class="day earlier"><summary><span><span class="lbl">前面的行程</span><br><b>第 1${sel>1?`–${sel}`:''} 天（點開查看）</b></span><span class="pill" style="white-space:nowrap">共 ${sel} 天</span></summary><div class="in">${DAYS.slice(0,sel).map((_,i)=>day(i,false)).join('')}</div></details>`;
+  h+=day(sel,true);
+  if(sel<DAYS.length-1)h+=`<h3 style="margin:18px 4px 8px">後面的行程</h3>`+DAYS.slice(sel+1).map((_,k)=>day(sel+1+k,false)).join('');
+  h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">點上方日期，下面就會展開那一天；其他天收起來，一樣可以點開。地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；每一站都能寫備註。標「固定」的是已付款或已預約的項目，移動前會提醒。每天可以切換 A 正常／B 備案。</p></div>`;
   return h;
 }
 function stopForm(s){
