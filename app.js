@@ -307,22 +307,39 @@ function dayRoute(i){const d=DAYS[i];if(d.noCar)return'';
   if(pts.length<2)return'';const segs=[];for(let a=0;a<pts.length-1;a+=4)segs.push(pts.slice(a,a+5));
   const url=g=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+enc(g[0][1])+'&destination='+enc(g[g.length-1][1])+(g.length>2?'&waypoints='+g.slice(1,-1).map(x=>enc(x[1])).join('%7C'):'');
   const sn=n=>n.length>9?n.slice(0,9)+'…':n;
-  return `<div class="btns">${segs.map((g,k)=>`<a class="btn sm blue" href="${esc(url(g))}" target="_blank" rel="noopener">🗺 ${segs.length>1?`全天路線 ${k+1}/${segs.length}：${esc(sn(g[0][0]))} → ${esc(sn(g[g.length-1][0]))}`:'全天路線（Google 地圖看總時間）'}</a>`).join('')}</div>`}
+  return `<div class="btns">${segs.map((g,k)=>`<a class="btn sm blue" style="white-space:normal;height:auto;text-align:left;line-height:1.35;padding-top:8px;padding-bottom:8px" href="${esc(url(g))}" target="_blank" rel="noopener">🗺 ${segs.length>1?`全天路線 ${k+1}/${segs.length}：${esc(sn(g[0][0]))} → ${esc(sn(g[g.length-1][0]))}`:'全天路線（Google 地圖看總時間）'}</a>`).join('')}</div>`}
 function routeMap(i){
-  const W=360,H=200,lo=[140.8,144.8],la=[42.6,44.0];
-  const X=v=>14+(v-lo[0])/(lo[1]-lo[0])*(W-28),Y=v=>H-14-(v-la[0])/(la[1]-la[0])*(H-28);
-  const all=DAYS.flatMap(d=>d.route).filter(k=>k!=='tpe');
-  const line=ks=>ks.filter(k=>T.P[k]&&k!=='tpe').map(k=>`${X(T.P[k][2]).toFixed(1)},${Y(T.P[k][1]).toFixed(1)}`).join(' ');
-  const today=i==null?[]:DAYS[i].route;
-  let g=`<rect width="${W}" height="${H}" rx="12" fill="var(--soft)"/><polyline points="${line(all)}" fill="none" stroke="var(--line)" stroke-width="3" stroke-linejoin="round"/>`;
-  if(today.length>1)g+=`<polyline points="${line(today)}" fill="none" stroke="#d4372a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
-  const shown=new Set();
-  for(const k of (i==null?all:[...all])){if(shown.has(k)||!T.P[k])continue;shown.add(k);const on=today.includes(k);const[nm,a,b]=T.P[k];
-    const main=['sapporo','kushiro','biei','cts','otaru','asahikawa','obihiro','furano'];if(!on&&!main.includes(k)){if(i==null)g+=`<circle cx="${X(b)}" cy="${Y(a)}" r="3" fill="#1b56a8" stroke="#fff" stroke-width="1"/>`;continue}
-    g+=`<circle cx="${X(b)}" cy="${Y(a)}" r="${on?5:3.5}" fill="${on?'#d4372a':'#1b56a8'}" stroke="#fff" stroke-width="1.5"/><text x="${X(b)+7}" y="${Y(a)+4}" font-size="${on?12:11}" font-weight="${on?700:500}" fill="currentColor">${esc(nm)}</text>`}
-  return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="路線示意圖">${g}</svg></div><div class="muted">示意圖：依經緯度標出位置，不是實際道路。紅線是${i==null?'':'今天的'}路線。</div>`;
+  // i=null：全程；i=某天：依那天實際排的地點（前晚住宿 → 各站 → 今晚住宿）畫路線，並放大到那天的範圍
+  const all=DAYS.flatMap(d=>d.route).filter(k=>k!=='tpe'&&T.P[k]);
+  const allLL=all.map(k=>[T.P[k][1],T.P[k][2]]);
+  let pts=[];
+  if(i!=null&&!DAYS[i].noCar){const prev=i>0?hotelOf(i-1):null,ho=hotelOf(i);
+    const hp=hotelLL(prev);if(hp)pts.push({ll:hp,n:prev.n,h:1});
+    dayStops(i).forEach(s=>{const ll=llOf(s);if(ll)pts.push({ll,n:s.n,h:s.ty==='住宿'?1:0})});
+    const hl=hotelLL(ho);if(hl&&!(pts.length&&pts[pts.length-1].h&&Math.abs(pts[pts.length-1].ll[0]-hl[0])<.02))pts.push({ll:hl,n:ho.n,h:1})}
+  if(i!=null&&pts.length<2)pts=DAYS[i].route.filter(k=>k!=='tpe'&&T.P[k]).map(k=>({ll:[T.P[k][1],T.P[k][2]],n:T.P[k][0],h:0}));
+  const W=360,H=i==null?200:220,pad=22;
+  const box=(i==null||pts.length<2)?allLL:pts.map(p=>p.ll);
+  let la0=Math.min(...box.map(x=>x[0])),la1=Math.max(...box.map(x=>x[0])),lo0=Math.min(...box.map(x=>x[1])),lo1=Math.max(...box.map(x=>x[1]));
+  const k=Math.cos((la0+la1)/2*Math.PI/180);
+  let sx=(lo1-lo0)*k,sy=la1-la0;const minS=.12;if(sx<minS){lo0-=(minS-sx)/2/k;lo1+=(minS-sx)/2/k;sx=minS}if(sy<minS){la0-=(minS-sy)/2;la1+=(minS-sy)/2;sy=minS}
+  const sc=Math.min((W-2*pad)/sx,(H-2*pad)/sy),ox=(W-sx*sc)/2,oy=(H-sy*sc)/2;
+  const X=v=>ox+(v-lo0)*k*sc,Y=v=>H-oy-(v-la0)*sc;
+  const pl=lls=>lls.map(([a,b])=>`${X(b).toFixed(1)},${Y(a).toFixed(1)}`).join(' ');
+  let g=`<rect width="${W}" height="${H}" rx="12" fill="var(--soft)"/><polyline points="${pl(allLL)}" fill="none" stroke="var(--line)" stroke-width="3" stroke-linejoin="round"/>`;
+  const main=['sapporo','kushiro','biei','cts','otaru','asahikawa','obihiro','furano'];
+  if(i==null){const shown=new Set();all.forEach(kk=>{if(shown.has(kk))return;shown.add(kk);const[nm,a,b]=T.P[kk];
+      g+=`<circle cx="${X(b)}" cy="${Y(a)}" r="${main.includes(kk)?4:3}" fill="#1b56a8" stroke="#fff" stroke-width="1.5"/>`+(main.includes(kk)?`<text x="${X(b)+7}" y="${Y(a)+4}" font-size="12" font-weight="600" fill="currentColor">${esc(nm)}</text>`:'')});
+    return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="全程路線示意圖">${g}</svg></div><div class="muted">示意圖：依經緯度標出位置，不是實際道路。</div>`}
+  // 周邊城市當參考
+  main.forEach(kk=>{const[nm,a,b]=T.P[kk];const x=X(b),y=Y(a);if(x<4||x>W-4||y<4||y>H-4)return;g+=`<text x="${x}" y="${y+4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".35">${esc(nm)}</text>`});
+  g+=`<polyline points="${pl(pts.map(p=>p.ll))}" fill="none" stroke="#d4372a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  let n=0;const lbl=[];
+  pts.forEach(p=>{const x=X(p.ll[1]),y=Y(p.ll[0]);
+    if(p.h){g+=`<rect x="${x-9}" y="${y-9}" width="18" height="18" rx="4" fill="#1b56a8" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y+4}" font-size="11" text-anchor="middle" fill="#fff" font-weight="700">宿</text>`}
+    else{n++;lbl.push([n,p.n]);g+=`<circle cx="${x}" cy="${y}" r="10" fill="#d4372a" stroke="#fff" stroke-width="2"/><text x="${x}" y="${y+4}" font-size="11" text-anchor="middle" fill="#fff" font-weight="700">${n}</text>`}});
+  return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="第${i+1}天路線示意圖">${g}</svg></div>${lbl.length?`<div style="font-size:14px;line-height:1.7;margin-top:6px">${lbl.map(([a,b])=>`<span style="display:inline-block;margin-right:10px"><b style="color:var(--red)">${a}</b> ${esc(b)}</span>`).join('')}</div>`:''}<div class="muted">示意圖：依經緯度標出位置，不是實際道路；「宿」是住宿。改了行程會跟著更新。</div>`;
 }
-
 /* ============ 今日 ============ */
 function stopLinks(s){
   const q=s.q||s.n;const place=safeUrl(s.map)||gmap(q);
@@ -368,7 +385,8 @@ function stopList(l,edit,i){
 
 /* ============ 行程 ============ */
 function vPlan(){
-  let h=`<div class="card"><h2>全程路線</h2>${routeMap(null)}</div>`;
+  const mAll=load('planMapAll');
+  let h=`<div class="card"><h2><span>${mAll?'全程路線':`第${sel+1}天路線・${md(DAYS[sel].d)}（${wd(DAYS[sel].d)}）`}</span><button class="btn sm" type="button" data-act="mapAll">${mAll?'看選取的這一天':'看全程'}</button></h2>${mAll?routeMap(null):routeMap(sel)+dayRoute(sel)}</div>`;
   h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；每一站都能寫備註。標「固定」的是已付款或已預約的項目，移動前會提醒。每天可以切換 A 正常／B 備案。</p></div>`;
   h+=DAYS.map((d,i)=>{const all=dayStopsAll(i),ho=hotelOf(i);return `<details class="day" ${i===sel?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b></span><span class="pill">${all.length} 站</span></summary><div class="in">
    <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・原本規劃車程：${esc(d.drive)}</div>${checkCard(i,true)}${dayRoute(i)}${stopList(all,true,i)}
@@ -745,7 +763,7 @@ document.addEventListener('click',async e=>{
     else if(k==='+'||k==='−'){if(calc.s&&!/[+−]$/.test(calc.s))calc.s+=k}
     else if(calc.s.length<16)calc.s+=k;
     const c=$('#calc');if(c)c.outerHTML=calcHTML();return}
-  if(ds.act){({addExp:()=>expForm(),addExpPhoto:()=>expForm(null,{pick:1}),addTix:()=>tixForm(),addStop:()=>stopForm(),cacheAll,csv,fundcsv,report,handbook,ics,backup,a2hsHide:()=>{save('a2hsHide',1);rerender()}})[ds.act]?.()}
+  if(ds.act){({addExp:()=>expForm(),addExpPhoto:()=>expForm(null,{pick:1}),addTix:()=>tixForm(),addStop:()=>stopForm(),cacheAll,csv,fundcsv,report,handbook,ics,backup,a2hsHide:()=>{save('a2hsHide',1);rerender()},mapAll:()=>{save('planMapAll',!load('planMapAll'));rerender()}})[ds.act]?.()}
 });
 document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.safeday!==undefined){const m=load('safeOpen')||{};m[e.target.dataset.safeday]=e.target.open;save('safeOpen',m);const l=e.target.querySelector('summary .lbl');if(l)l.textContent=e.target.open?'收起 ▲':'展開 ▼';return}if(e.target.id==='calc'){calc.open=e.target.open;save('calcOpen',calc.open);const s=e.target.querySelector('summary .lbl');if(s)s.textContent=calc.open?'收起 ▲':'展開 ▼'}},true);
 document.addEventListener('change',e=>{const t=e.target;
