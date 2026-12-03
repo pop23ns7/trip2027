@@ -232,7 +232,7 @@ function timeline(i){
   const r=hm2m(d.rise)||420,s=hm2m(d.set)||960;
   const pts=dayStops(i).filter(x=>x.t&&hm2m(x.t)>=x0&&hm2m(x.t)<=x1);
   const now=curDayIdx()===i?hm2m(jstHM()):null;
-  const leave=d.set&&d.driveH>=2.5?s-60:null;
+  const leave=d.set&&Math.max(d.driveH,planCheck(i).driveMin/60)>=2.5?s-60:null;
   let g=`<rect x="12" y="34" width="${W-24}" height="26" rx="6" fill="#26364a"/><rect x="${X(r)}" y="34" width="${X(s)-X(r)}" height="26" rx="6" fill="#ffd45a"/>`;
   for(let h=6;h<=21;h+=3)g+=`<text x="${X(h*60)}" y="80" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">${h}:00</text>`;
   g+=`<text x="${X(r)}" y="28" font-size="11" text-anchor="middle" fill="currentColor">日出 ${esc(d.rise)}</text>`;
@@ -242,8 +242,70 @@ function timeline(i){
   if(now&&now>=x0&&now<=x1)g+=`<line x1="${X(now)}" x2="${X(now)}" y1="30" y2="64" stroke="#5ee39a" stroke-width="3"/>`;
   return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="今天日照與行程時間">${g}</svg></div>`;
 }
-function driveBar(i){const h=DAYS[i].driveH,max=7,pct=Math.min(100,h/max*100),over=h>4;
-  return `<div style="display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px"><span>今天開車</span><div class="bar-h" style="height:14px;position:relative"><i style="width:${pct}%;background:${over?'var(--red)':'var(--blue)'}"></i><b style="position:absolute;left:${4/max*100}%;top:-3px;bottom:-3px;width:2px;background:var(--ink)"></b></div><span class="num"><b>${h}</b> 小時</span></div><div class="muted" style="margin-top:2px">黑線是 4 小時：超過就安排長輩多休息。</div>`}
+function driveBar(i){const c=planCheck(i),h=DAYS[i].noCar?DAYS[i].driveH:Math.max(c.driveMin/60,0),max=7,pct=Math.min(100,h/max*100),over=h>4;
+  return `<div style="display:grid;grid-template-columns:5.5em minmax(0,1fr) 4.5em;gap:8px;align-items:center;font-size:14px"><span>今天開車</span><div class="bar-h" style="height:14px;position:relative"><i style="width:${pct}%;background:${over?'var(--red)':'var(--blue)'}"></i><b style="position:absolute;left:${4/max*100}%;top:-3px;bottom:-3px;width:2px;background:var(--ink)"></b></div><span class="num"><b>${Math.round(h*10)/10}</b> 小時</span></div><div class="muted" style="margin-top:2px">黑線是 4 小時：超過就安排長輩多休息。</div>`}
+
+/* ============ 車程估算與自動檢查 ============ */
+// 座標：自己選的「最近的地點」優先，其次內建景點座標；用直線距離 ×1.35 當道路距離、雪地平均時速 45 公里估算
+const m2hm=m=>{m=Math.round(m);return `${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+const llOf=s=>{if(!s)return null;if(s.p&&T.P[s.p]&&s.p!=='tpe')return[T.P[s.p][1],T.P[s.p][2]];const g=(T.GEO||{})[s.id];return g&&!s.p?[g[0],g[1]]:null};
+const hotelLL=h=>{if(!h)return null;const k=h.p||h.id;return T.P[k]&&k!=='tpe'?[T.P[k][1],T.P[k][2]]:null};
+function driveMin(a,b){const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dg=r(b[1]-a[1]);
+  const km=2*R*Math.asin(Math.sqrt(Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dg/2)**2))*1.25;
+  if(km<1)return 0;const v=km<15?35:km<50?45:km<100?55:65;return km/v*60+3}
+const STAY={'景點':45,'購物':40,'餐飲':50,'交通':10,'住宿':0,'其他':30};
+const openRange=hr=>{const m=/(\d{1,2}):(\d{2})\s*[–~\-－]\s*(\d{1,2}):(\d{2})/.exec(String(hr||'').split('\n')[0]);return m?[+m[1]*60+ +m[2],+m[3]*60+ +m[4]]:null};
+// 依目前順序模擬一天：沒排時間的地點用「開車時間＋停留時間」往後推；出發時間沒寫死時，會為了趕上第一個有時間的地點往前提（最早 07:30）
+function planCheck(i){
+  const d=DAYS[i],out={warns:[],est:{},driveMin:0,noLL:0};if(d.noCar)return out;
+  const l=dayStops(i),ho=hotelOf(i),prev=i>0?hotelOf(i-1):null,arr={};
+  let pos=hotelLL(prev),flex=!(l[0]&&l[0].t),cur=l[0]&&l[0].t?hm2m(l[0].t):(prev?9*60:null),shifted=false;
+  if(l[0]&&l[0].t&&pos&&llOf(l[0]))cur-=driveMin(pos,llOf(l[0]));let start=cur;
+  const late=[],shut=[],dark=[];
+  l.forEach(s=>{const ll=llOf(s),t=s.t?hm2m(s.t):null;let a=null;
+    if(ll&&pos&&cur!=null){const m=driveMin(pos,ll);out.driveMin+=m;a=cur+m;
+      if(t!=null&&a>t+10){
+        if(flex){const sh=Math.min(a-t,start-450);if(sh>0){Object.keys(arr).forEach(k=>arr[k]-=sh);start-=sh;a-=sh;shifted=true}}
+        if(a>t+10)late.push(`${s.n}：排 ${s.t}，但估計 ${m2hm(a)} 才到（晚約 ${Math.round(a-t)} 分）`)}}
+    else if(!ll&&s.ty!=='交通'&&s.ty!=='住宿')out.noLL++;
+    if(t!=null){flex=false;a=a==null?t:Math.max(a,t)}else if(a==null)a=cur;
+    if(a!=null){arr[s.id]=a;const o=openRange(s.hr);
+      if(o&&a>=o[1]-30)shut.push(`${s.n}：估計 ${m2hm(a)} 到，${m2hm(o[1])} 就關門`);
+      if(o&&a<o[0])a=o[0];
+      if(s.ty==='景點'&&d.set&&a>hm2m(d.set)&&!o)dark.push(s.n);
+      cur=a+(s.stay!=null&&s.stay!==''&&+s.stay>=0?+s.stay:(STAY[s.ty]??30))}
+    if(ll)pos=ll});
+  l.forEach(s=>{if(!s.t&&arr[s.id]!=null)out.est[s.id]=arr[s.id]});
+  const hl=hotelLL(ho),last=l[l.length-1];
+  if(last&&last.ty==='住宿')out.hotelArr=arr[last.id];
+  else if(hl&&pos&&cur!=null){const m=driveMin(pos,hl);out.driveMin+=m;out.hotelArr=cur+m}
+  out.warns.push(...late,...shut);
+  if(dark.length)out.warns.push(`日落（${d.set}）後才會到：${dark.join('、')}`);
+  const setM=hm2m(d.set),lt=out.hotelArr;
+  if(setM&&lt&&lt>setM+90&&out.driveMin>30&&!(last&&last.ty==='住宿'&&late.some(x=>x.startsWith(last.n+'：'))))out.warns.push(`估計 ${m2hm(lt)} 才到${ho?ho.n:'住宿'}，天黑後還要在雪地開車，建議刪掉幾站或提早出發`);
+  const hrs=out.driveMin/60;
+  if(hrs>d.driveH+0.75)out.warns.push(`估計今天開車約 ${hrs.toFixed(1)} 小時，比原本規劃（約 ${d.driveH} 小時）多${hrs>4?'；超過 4 小時，長輩每 1.5 小時要下車休息':''}`);
+  if(shifted&&start<8*60)out.warns.push(`要趕上行程，估計 ${m2hm(start)} 就得出發`);
+  return out}
+function checkCard(i,compact){const d=DAYS[i];if(d.noCar)return'';const c=planCheck(i),hrs=c.driveMin/60;
+  const head=`依目前行程估算：開車約 <span style="font-weight:900">${Math.floor(hrs)} 小時 ${Math.round(c.driveMin%60)} 分</span>${c.hotelArr?`・約 ${m2hm(c.hotelArr)} 到住宿`:''}`;
+  const tip=c.noLL?`<div class="muted">有 ${c.noLL} 個地點沒有位置，沒算進去（編輯地點 →「位置」選最近的地方）。</div>`:'';
+  const note='<div class="muted">直線距離 × 雪地時速估算，只是參考；出發前請用「全天路線」看 Google 地圖的即時時間。</div>';
+  if(!c.warns.length)return compact?`<div class="muted">✓ ${head}</div>${tip}`:`<div class="card"><h2><span>行程檢查</span><span class="pill g">時間 OK</span></h2><div>${head}</div>${tip}${note}</div>`;
+  const ul=`<ul>${c.warns.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`;
+  return compact?`<div class="warn" style="margin:8px 0"><b>行程檢查：${c.warns.length} 項要注意</b><div>${head}</div>${ul}</div>${tip}`:`<div class="warn"><b>行程檢查：${c.warns.length} 項要注意</b><div>${head}</div>${ul}${tip}${note}</div>`}
+const checkToast=(day,base)=>{const w=planCheck(+day).warns;toast(w.length?`${base}。⚠ 第${+day+1}天：${w[0]}${w.length>1?`（還有 ${w.length-1} 項）`:''}`:base)};
+// 全天路線：Google 地圖手機版一次最多 3 個中途點，所以超過就分段
+function dayRoute(i){const d=DAYS[i];if(d.noCar)return'';
+  const ptq=s=>s.q||((T.GEO||{})[s.id]||[])[2]||(llOf(s)?llOf(s).join(','):s.n);
+  const prev=i>0?hotelOf(i-1):null,ho=hotelOf(i);let pts=[];
+  if(prev)pts.push([prev.n,prev.addr||prev.n]);
+  dayStops(i).forEach(s=>{if(s.ty==='住宿'&&ho&&s.hotel===ho.id)return;if(!llOf(s)&&!(s.q&&String(s.id).startsWith('u')))return;pts.push([s.n,ptq(s)])});
+  if(ho)pts.push([ho.n,ho.addr||ho.n]);
+  if(pts.length<2)return'';const segs=[];for(let a=0;a<pts.length-1;a+=4)segs.push(pts.slice(a,a+5));
+  const url=g=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+enc(g[0][1])+'&destination='+enc(g[g.length-1][1])+(g.length>2?'&waypoints='+g.slice(1,-1).map(x=>enc(x[1])).join('%7C'):'');
+  const sn=n=>n.length>9?n.slice(0,9)+'…':n;
+  return `<div class="btns">${segs.map((g,k)=>`<a class="btn sm blue" href="${esc(url(g))}" target="_blank" rel="noopener">🗺 ${segs.length>1?`全天路線 ${k+1}/${segs.length}：${esc(sn(g[0][0]))} → ${esc(sn(g[g.length-1][0]))}`:'全天路線（Google 地圖看總時間）'}</a>`).join('')}</div>`}
 function routeMap(i){
   const W=360,H=200,lo=[140.8,144.8],la=[42.6,44.0];
   const X=v=>14+(v-lo[0])/(lo[1]-lo[0])*(W-28),Y=v=>H-14-(v-la[0])/(la[1]-la[0])*(H-28);
@@ -287,7 +349,8 @@ function vToday(){
    ${nx.ds?`<div class="muted" style="white-space:pre-line;margin-top:6px">${esc(nx.ds)}</div>`:''}${nx.wn?`<div class="warn" style="margin:8px 0 0">${esc(nx.wn)}</div>`:''}${nx.note?`<div class="tl"><div class="nt">備註：${esc(nx.note)}</div></div>`:''}
    <div class="btns"><a class="btn pri" href="${esc(nx.q?gdir(nx.q):(safeUrl(nx.map)||gdir(nx.n)))}" target="_blank" rel="noopener">${I.nav}開始導航</a><button class="btn" type="button" data-done="${esc(nx.id)}">已到達 ✓</button></div>${stopLinks(nx)}${tixFor(i)}</div>`}
   h+=`<div class="warn"><b>今天要注意</b><ul>${d.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`;
-  h+=`<div class="card"><h2><span>今天的時間與路線</span><span class="lbl">1 月平年約 ${d.temp[0]}° / ${d.temp[1]}°</span></h2>${timeline(i)}${driveBar(i)}<h3>路線</h3>${routeMap(i)}<div class="muted">${esc(d.drive)}</div></div>`;
+  h+=checkCard(i);
+  h+=`<div class="card"><h2><span>今天的時間與路線</span><span class="lbl">1 月平年約 ${d.temp[0]}° / ${d.temp[1]}°</span></h2>${timeline(i)}${driveBar(i)}<h3>路線</h3>${routeMap(i)}<div class="muted">原本規劃：${esc(d.drive)}</div>${dayRoute(i)}</div>`;
   h+=`<div class="card"><h2><span>今日行程</span><span class="pill">${l.filter(s=>s.done).length}/${l.length} 完成</span></h2>${stopList(l,false,i)}${dd.note?`<div class="tl"><div class="nt">今天的備註：${esc(dd.note)}</div></div>`:''}<div class="btns"><button class="btn sm" type="button" data-daynote="${i}">寫今天的備註</button><a class="btn sm" href="#plan">調整行程</a></div></div>`;
   h+=`<div class="card"><h2>今天的實用資訊</h2>${d.info.map(([t,txt,...ls])=>`<h3>${esc(t)}</h3><div style="font-size:15px">${esc(txt)}</div>${ls.length?`<div class="links">${ls.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>`:''}`).join('')}${i>=7?`<div class="btns"><button class="btn sm blue" type="button" data-tool="tax">退稅新制流程</button></div>`:''}</div>`;
   const ho=hotelOf(i);if(ho)h+=hotelCard(ho,'今晚住宿',i);
@@ -297,8 +360,8 @@ function vToday(){
 }
 function tixFor(i){const t=[...tickets().filter(x=>+x.day===i),...Object.values(PV.ptix).filter(x=>+x.day===i&&!x.del)];if(!t.length)return'';return `<h3>今天要用的票券</h3><div class="links">${t.map(x=>`<a href="#tix" data-showtix="${esc(x.id)}">${esc(x.k)}・${esc(x.n)}</a>`).join('')}</div>`}
 function stopList(l,edit,i){
-  if(!l.length)return '<p class="empty">這天還沒有排地點</p>';
-  return `<ul class="tl">${l.map(s=>`<li class="${s.done?'done':''}"><div class="tm">${esc(s.t||'—')}<small>${esc(s.ty||'')}</small>${(s.plan||'A')==='B'?'<small style="color:var(--red)">備案</small>':''}</div><div><div class="nm">${esc(s.n)}${s.lock?' <span class="lock">固定</span>':''}</div>${edit?'':pic(s)}${s.hr?`<div class="ds">營業 ${esc(s.hr)}</div>`:''}${s.fee?`<div class="ds">${esc(s.fee)}</div>`:''}${s.ds?`<div class="ds">${esc(s.ds)}</div>`:''}${s.eld?`<div class="ds">長輩：${esc(s.eld)}</div>`:''}${s.ok?`<div class="ds"><span class="pill g">已確認營業 ${esc(s.ok)}</span></div>`:''}${s.wn?`<div class="wn">⚠ ${esc(s.wn)}</div>`:''}${s.note?`<div class="nt">備註：${esc(s.note)}</div>`:''}${stopLinks(s)}<div class="links"><button type="button" data-edit="${esc(s.id)}">編輯 / 備註</button></div></div>
+  if(!l.length)return '<p class="empty">這天還沒有排地點</p>';const est=i!=null?planCheck(i).est:{};
+  return `<ul class="tl">${l.map(s=>`<li class="${s.done?'done':''}"><div class="tm">${s.t?esc(s.t):(est[s.id]!=null?`<span style="opacity:.6">約${m2hm(est[s.id])}</span>`:'—')}<small>${esc(s.ty||'')}</small>${(s.plan||'A')==='B'?'<small style="color:var(--red)">備案</small>':''}</div><div><div class="nm">${esc(s.n)}${s.lock?' <span class="lock">固定</span>':''}</div>${edit?'':pic(s)}${s.hr?`<div class="ds">營業 ${esc(s.hr)}</div>`:''}${s.fee?`<div class="ds">${esc(s.fee)}</div>`:''}${s.ds?`<div class="ds">${esc(s.ds)}</div>`:''}${s.eld?`<div class="ds">長輩：${esc(s.eld)}</div>`:''}${s.ok?`<div class="ds"><span class="pill g">已確認營業 ${esc(s.ok)}</span></div>`:''}${s.wn?`<div class="wn">⚠ ${esc(s.wn)}</div>`:''}${s.note?`<div class="nt">備註：${esc(s.note)}</div>`:''}${stopLinks(s)}<div class="links"><button type="button" data-edit="${esc(s.id)}">編輯 / 備註</button></div></div>
   ${edit?`<div class="mv"><button type="button" aria-label="上移" data-mv="${esc(s.id)}" data-dir="-1">▲</button><button type="button" aria-label="下移" data-mv="${esc(s.id)}" data-dir="1">▼</button></div>`:`<button type="button" class="ck" aria-label="完成" data-done="${esc(s.id)}">${s.done?'✓':''}</button>`}</li>`).join('')}</ul>`}
 
 /* ============ 行程 ============ */
@@ -306,7 +369,7 @@ function vPlan(){
   let h=`<div class="card"><h2>全程路線</h2>${routeMap(null)}</div>`;
   h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；每一站都能寫備註。標「固定」的是已付款或已預約的項目，移動前會提醒。每天可以切換 A 正常／B 備案。</p></div>`;
   h+=DAYS.map((d,i)=>{const all=dayStopsAll(i),ho=hotelOf(i);return `<details class="day" ${i===sel?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b></span><span class="pill">${all.length} 站</span></summary><div class="in">
-   <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・車程：${esc(d.drive)}</div>${stopList(all,true,i)}
+   <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・原本規劃車程：${esc(d.drive)}</div>${checkCard(i,true)}${dayRoute(i)}${stopList(all,true,i)}
    <div class="btns"><button class="btn sm" type="button" data-addstop="${i}">＋新增地點</button><button class="btn sm" type="button" data-swap="${i}">和別天對調</button><button class="btn sm" type="button" data-hoteldays="${i}">住宿</button><button class="btn sm" type="button" data-daynote="${i}">這天的備註</button></div></div></details>`}).join('');
   return h;
 }
@@ -319,6 +382,7 @@ function stopForm(s){
   <div class="row2"><label class="f"><span>時間</span><input type="time" name="t" value="${esc(s.t)}"></label><label class="f"><span>屬於</span><select name="plan"><option value="A" ${(s.plan||'A')==='A'?'selected':''}>A 正常行程</option><option value="B" ${s.plan==='B'?'selected':''}>B 天候備案</option></select></label></div>
   <label class="f"><span>名稱 *</span><input name="n" required value="${esc(s.n)}" placeholder="例如：白色戀人公園"></label>
   <div class="row2"><label class="f"><span>類型</span><select name="ty">${['景點','購物','餐飲','住宿','交通','其他'].map(x=>`<option ${s.ty===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f"><span>已確認營業（日期）</span><input name="ok" value="${esc(s.ok||'')}" placeholder="例如 12/20 已查官網"></label></div>
+  <div class="row2"><label class="f"><span>位置（估算車程用）</span><select name="p"><option value="">${(T.GEO||{})[s.id]?'內建位置':'（請選最近的地方）'}</option>${Object.entries(T.P).filter(([k])=>k!=='tpe').sort((a,b)=>a[1][0].localeCompare(b[1][0],'zh-Hant')).map(([k,v])=>`<option value="${k}" ${s.p===k?'selected':''}>${esc(v[0])}</option>`).join('')}</select></label><label class="f"><span>預計停留（分鐘）</span><input name="stay" type="number" inputmode="numeric" min="0" step="10" value="${esc(s.stay??'')}" placeholder="${STAY[s.ty]??30}"></label></div>
   <label class="f"><span>導航用地址或日文名稱</span><input name="q" value="${esc(s.q||'')}" placeholder="例如：白い恋人パーク"></label>
   <label class="f"><span>Google Maps 連結</span><input name="map" type="url" value="${esc(s.map||'')}" placeholder="https://maps.app.goo.gl/…"></label>
   <label class="f"><span>官網</span><input name="url" type="url" value="${esc(s.url||'')}" placeholder="https://"></label>
@@ -332,13 +396,13 @@ function stopForm(s){
     b.querySelector('#fm').onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const day=+f.day;f.lock=!!f.lock;
       const o=+s.day===day?s.o:((dayStopsAll(day).slice(-1)[0]?.o??0)+10);
       ['map','url'].forEach(k=>{if(f[k]&&!safeUrl(f[k]))f[k]=''});
-      putSh('stops',s.id,{...s,...f,day,o});closeSheet();toast('已儲存，旅伴那邊也會更新')};
+      putSh('stops',s.id,{...s,...f,day,o});closeSheet();checkToast(day,'已儲存，旅伴那邊也會更新')};
     const d=b.querySelector('#delS');if(d)d.onclick=()=>{if(d.dataset.sure){putSh('stops',s.id,{...s,del:true});closeSheet();toast('已刪除；可在「修改紀錄」復原')}else{d.dataset.sure=1;d.textContent=s.lock?'固定項目！再按一次確認刪除':'再按一次確認刪除'}}});
 }
 function swapForm(i){
   sheet(`第${i+1}天 和哪一天對調？`,`<p class="muted">會把兩天「非固定」的地點整批交換（飛機、住宿、還車這類固定項目留在原日期）。</p><div class="links" style="gap:8px">${DAYS.map((d,j)=>j===i?'':`<button type="button" data-swapto="${j}" style="min-height:48px">第${j+1}天 ${md(d.d)} ${esc(d.city)}</button>`).join('')}</div>`,b=>{
     b.onclick=e=>{const j=e.target.closest('[data-swapto]')?.dataset.swapto;if(j===undefined)return;j2(+j)};
-    function j2(j){const A=dayStopsAll(i).filter(s=>!s.lock),B=dayStopsAll(j).filter(s=>!s.lock);A.forEach(s=>putSh('stops',s.id,{...s,day:j}));B.forEach(s=>putSh('stops',s.id,{...s,day:i}));closeSheet();toast(`已對調第${i+1}天和第${j+1}天`)}
+    function j2(j){const A=dayStopsAll(i).filter(s=>!s.lock),B=dayStopsAll(j).filter(s=>!s.lock);A.forEach(s=>putSh('stops',s.id,{...s,day:j}));B.forEach(s=>putSh('stops',s.id,{...s,day:i}));closeSheet();const wi=planCheck(i).warns.length,wj=planCheck(j).warns.length;toast(`已對調第${i+1}天和第${j+1}天`+(wi+wj?`。⚠ 有 ${wi+wj} 項要注意，請看「行程」`:''))}
   });
 }
 function hotelDaysForm(i){
@@ -655,7 +719,7 @@ document.addEventListener('click',async e=>{
   if(ds.plan){putSh('days','d'+sel,{...dayDoc(sel),plan:ds.plan});toast(ds.plan==='B'?'已切換到備案 B，四人同步':'回到 A 正常行程');return}
   if(ds.mv){const s=stops().find(x=>x.id===ds.mv);const l=dayStopsAll(+s.day);const i=l.indexOf(s),j=i+ +ds.dir;if(j<0||j>=l.length)return;const o=l[j];
     if((s.lock||o.lock)&&t.dataset.sure!=='1'){t.dataset.sure='1';toast('這是固定項目（已預約），再按一次確定移動');return}
-    const a=s.o,b=o.o===a?a+ +ds.dir:o.o;putSh('stops',s.id,{...s,o:b});putSh('stops',o.id,{...o,o:a});return}
+    const a=s.o,b=o.o===a?a+ +ds.dir:o.o;putSh('stops',s.id,{...s,o:b});putSh('stops',o.id,{...o,o:a});checkToast(s.day,'已移動');return}
   if(ds.restore){try{await api(null,{a:'restore',row:+ds.restore});since=0;await pull();toast('已復原');logSheet()}catch(err){toast('復原失敗，請確認網路')}return}
   if(ds.tf){tixFilter=ds.tf;render();return}
   if(ds.showtix){tixFilter='全部';setTimeout(()=>{const el=document.getElementById('tk-'+ds.showtix);el&&el.scrollIntoView({block:'start'})},120);return}
