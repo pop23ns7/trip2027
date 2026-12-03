@@ -51,9 +51,9 @@ const I={
 (()=>{const u=new URL(location.href);const k=u.searchParams.get('k'),a=u.searchParams.get('api');
  if(k){if(k!==load('k')){localStorage.removeItem(LSK+'me');localStorage.removeItem(LSK+'meName')}save('k',k)} if(a&&/^https:\/\/script\.google\.com\//.test(a)){save('api',a)}
  // 不再從網址移除：主畫面圖示（尤其 iPhone）要靠網址帶著鑰匙；網址缺的話從手機補回去
- const sk=load('k'),sa=load('api');let ch=false;if(!k&&sk){u.searchParams.set('k',sk);ch=true}if(!a&&sa){u.searchParams.set('api',sa);ch=true}
+ const sk=load('k'),sa=load('api');let ch=false;if(!k&&sk){u.searchParams.set('k',sk);ch=true}
  if(ch)history.replaceState(null,'',u.pathname+u.search+u.hash)})();
-let TOKEN=load('k')||'',API=load('api')||'',ME=load('me')||'',MENAME=load('meName')||'';
+let TOKEN=load('k')||'',API=load('api')||T.API||'',ME=load('me')||'',MENAME=load('meName')||'';
 
 /* ============ 資料：共享（Google 試算表）與私有（只在這支手機） ============ */
 const SHC=['stops','hotels','tix','fund','days','shop'];
