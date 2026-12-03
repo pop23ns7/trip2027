@@ -50,7 +50,9 @@ const I={
 /* ============ 設定：個人專屬連結 ============ */
 (()=>{const u=new URL(location.href);const k=u.searchParams.get('k'),a=u.searchParams.get('api');
  if(k){if(k!==load('k')){localStorage.removeItem(LSK+'me');localStorage.removeItem(LSK+'meName')}save('k',k)} if(a&&/^https:\/\/script\.google\.com\//.test(a)){save('api',a)}
- if(k||a){u.searchParams.delete('k');u.searchParams.delete('api');history.replaceState(null,'',u.pathname+u.hash)}})();
+ // 不再從網址移除：主畫面圖示（尤其 iPhone）要靠網址帶著鑰匙；網址缺的話從手機補回去
+ const sk=load('k'),sa=load('api');let ch=false;if(!k&&sk){u.searchParams.set('k',sk);ch=true}if(!a&&sa){u.searchParams.set('api',sa);ch=true}
+ if(ch)history.replaceState(null,'',u.pathname+u.search+u.hash)})();
 let TOKEN=load('k')||'',API=load('api')||'',ME=load('me')||'',MENAME=load('meName')||'';
 
 /* ============ 資料：共享（Google 試算表）與私有（只在這支手機） ============ */
@@ -277,6 +279,8 @@ function vToday(){
   h+=`<details class="card safe" data-safeday="${i}" ${sOpen?'open':''}><summary><h2 style="margin:0"><span>出發前安全確認</span><span style="display:flex;gap:8px;align-items:center"><span class="pill ${SI.length&&sn===SI.length?'g':'r'}">${sn}/${SI.length}</span><span class="lbl">${sOpen?'收起 ▲':'展開 ▼'}</span></span></h2></summary><div style="margin-top:8px">${SI.map(x=>`<div class="chk" data-saferow="${esc(x.id)}"><input type="checkbox" data-safe="${esc(x.id)}" ${safe[x.id]?'checked':''} aria-label="完成"><span style="flex:1">${esc(x.t)}</span><button class="btn sm ghost" type="button" data-safeedit="${esc(x.id)}">改</button><button class="btn sm ghost" type="button" data-safedel="${esc(x.id)}">刪</button></div>`).join('')||'<p class="empty">這天還沒有確認項目</p>'}
    <form class="safeadd" style="display:flex;gap:8px;margin-top:10px"><input name="n" placeholder="新增這天要注意的事，例如：帶冰爪" style="flex:1;min-width:0;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink);font-size:16px"><button class="btn blue" type="submit">新增</button></form>
    <p class="muted" style="margin:6px 0 0">每天的項目可以自己新增、修改、刪除，四人共用：一人勾了或改了大家都看得到。駕駛開車時不要操作手機，交給副駕。</p></div></details>`;
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(ios&&!standalone&&!load('a2hsHide'))h=`<div class="warn"><b>請加入主畫面</b>iPhone 會清掉 7 天沒開的網站資料。請按 Safari 下方的「分享」→「加入主畫面」，之後都從主畫面圖示打開（沒網路也能用）。<div class="btns"><button class="btn sm" type="button" data-act="a2hsHide">我加好了，不再顯示</button></div></div>`+h;
   h+=`<div class="seg" role="group" aria-label="行程方案"><button type="button" data-plan="A" class="${dayPlan(i)==='A'?'on':''}">A 正常行程</button><button type="button" data-plan="B" class="${dayPlan(i)==='B'?'on':''}">B 天候備案</button></div>`;
   if(nx){h+=`<div class="card next"><span class="tag">下一站</span>${nx.t?` <b style="font-size:20px;margin-left:6px">${esc(nx.t)}</b>`:''}${nx.lock?' <span class="lock">固定</span>':''}<div class="nm">${esc(nx.n)}</div>${pic(nx)}
    <div class="meta">${nx.hr?`<span>營業 ${esc(String(nx.hr).split('\n')[0])}</span>`:''}${nx.fee?`<span>${esc(nx.fee)}</span>`:''}${nx.ok?`<span class="pill g">已確認營業 ${esc(nx.ok)}</span>`:''}</div>
@@ -675,7 +679,7 @@ document.addEventListener('click',async e=>{
     else if(k==='+'||k==='−'){if(calc.s&&!/[+−]$/.test(calc.s))calc.s+=k}
     else if(calc.s.length<16)calc.s+=k;
     const c=$('#calc');if(c)c.outerHTML=calcHTML();return}
-  if(ds.act){({addExp:()=>expForm(),addExpPhoto:()=>expForm(null,{pick:1}),addTix:()=>tixForm(),addStop:()=>stopForm(),cacheAll,csv,fundcsv,report,handbook,ics,backup})[ds.act]?.()}
+  if(ds.act){({addExp:()=>expForm(),addExpPhoto:()=>expForm(null,{pick:1}),addTix:()=>tixForm(),addStop:()=>stopForm(),cacheAll,csv,fundcsv,report,handbook,ics,backup,a2hsHide:()=>{save('a2hsHide',1);rerender()}})[ds.act]?.()}
 });
 document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.safeday!==undefined){const m=load('safeOpen')||{};m[e.target.dataset.safeday]=e.target.open;save('safeOpen',m);const l=e.target.querySelector('summary .lbl');if(l)l.textContent=e.target.open?'收起 ▲':'展開 ▼';return}if(e.target.id==='calc'){calc.open=e.target.open;save('calcOpen',calc.open);const s=e.target.querySelector('summary .lbl');if(s)s.textContent=calc.open?'收起 ▲':'展開 ▼'}},true);
 document.addEventListener('change',e=>{const t=e.target;

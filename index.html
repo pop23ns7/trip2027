@@ -196,18 +196,18 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 <div class="sheet" id="sheet"><div class="pane"><div class="hd"><b id="shT"></b><button class="btn sm" type="button" data-close>關閉</button></div><div id="shB"></div></div></div>
 <div class="full" id="full"><div class="bar"><b id="fuT"></b><button class="btn sm" type="button" id="fuX" style="background:#333;color:#fff;border-color:#555">關閉</button></div><div class="body" id="fuB"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data.enc.js?v=4"></script>
+<script src="data.enc.js?v=5"></script>
 <script>
 /* 行程資料是加密的：用專屬連結裡的 t 解開；金鑰只存在這支手機 */
 (async()=>{const K='hkd27v2:t',u=new URL(location.href);let t=u.searchParams.get('t');
-if(t){localStorage.setItem(K,t);u.searchParams.delete('t');history.replaceState(null,'',u.pathname+u.search+u.hash)}else t=localStorage.getItem(K);
+if(t){localStorage.setItem(K,t)}else{t=localStorage.getItem(K);if(t){u.searchParams.set('t',t);history.replaceState(null,'',u.pathname+u.search+u.hash)}} /* 鑰匙留在網址裡：iPhone「加入主畫面」的圖示才帶得到 */
 const lock=m=>{document.getElementById('view').innerHTML='<div class="card" style="text-align:center;padding:28px 16px"><h2 style="justify-content:center">🔒 需要專屬連結</h2><p>'+m+'</p></div>';document.getElementById('sign').innerHTML='<h1>北海道雪國之旅</h1>'};
 const b=x=>Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 if(!t||!window.TRIP_ENC||!(window.crypto&&crypto.subtle))return lock('請用私訊給你的專屬連結打開一次，之後就能直接使用（沒網路也可以）。');
 try{const key=await crypto.subtle.importKey('raw',b(t),'AES-GCM',false,['decrypt']);
 const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(TRIP_ENC.iv)},key,b(TRIP_ENC.ct));
 window.TRIP=JSON.parse(new TextDecoder().decode(pt))}catch(e){localStorage.removeItem(K);return lock('專屬連結不完整或已更換，請重新點一次最新的專屬連結。')}
-const s=document.createElement('script');s.src='app.js?v=4';document.body.appendChild(s)})();
+const s=document.createElement('script');s.src='app.js?v=5';document.body.appendChild(s)})();
 </script>
 </body>
 </html>

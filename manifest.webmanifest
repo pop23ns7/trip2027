@@ -1,7 +1,6 @@
 {
   "name": "北海道雪國之旅",
   "short_name": "北海道之旅",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#eef3f8",
