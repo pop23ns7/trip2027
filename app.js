@@ -183,7 +183,7 @@ function render(){
   v.innerHTML=(readOnly?'<div class="ro">你的專屬連結已失效，請跟'+pname('hq')+'要新的連結。手機裡的資料都還在。</div>':'')+(!API||!TOKEN?'<div class="warn"><b>單機模式</b>還沒連上共用資料。請用'+pname('hq')+'私訊給你的「專屬連結」打開一次，之後就會自動同步。</div>':'')+({today:vToday,plan:vPlan,tix:vTix,money:vMoney,tools:vTools}[view])();
   const qb=$('#qbar');
   if(view==='today'){qb.hidden=false;qb.innerHTML=`<div class="in">${quickTools()}</div>`;document.body.style.paddingBottom='calc(220px + env(safe-area-inset-bottom))'}else{qb.hidden=true;document.body.style.paddingBottom=''}
-  $('#fab').innerHTML=view==='money'?`<button class="btn blue" type="button" data-act="addExpPhoto">${I.cam}拍發票</button><button class="btn pri" type="button" data-act="addExp">＋記一筆</button>`:view==='tix'?`<button class="btn pri" type="button" data-act="addTix">＋新增票券</button>`:view==='plan'?`<button class="btn pri" type="button" data-act="addStop">＋新增地點</button>`:'';
+  $('#fab').innerHTML=view==='money'?`<button class="btn blue" type="button" data-act="addExpPhoto">${I.cam}拍發票</button><button class="btn pri" type="button" data-act="addExp">＋記一筆</button>`:view==='tix'?`<button class="btn pri" type="button" data-act="addTix">＋新增票券</button>`:'';
   status();hydrate();
 }
 function renderHead(){
@@ -306,7 +306,7 @@ function dayRoute(i){const d=DAYS[i];if(d.noCar)return'';
   if(ho)pts.push([ho.n,ho.addr||ho.n]);
   if(pts.length<2)return'';const segs=[];for(let a=0;a<pts.length-1;a+=4)segs.push(pts.slice(a,a+5));
   const url=g=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+enc(g[0][1])+'&destination='+enc(g[g.length-1][1])+(g.length>2?'&waypoints='+g.slice(1,-1).map(x=>enc(x[1])).join('%7C'):'');
-  const sn=n=>n.length>9?n.slice(0,9)+'…':n;
+  const sn=n=>n.length>16?n.slice(0,16)+'…':n;
   return `<div class="btns">${segs.map((g,k)=>`<a class="btn sm blue" style="white-space:normal;height:auto;text-align:left;line-height:1.35;padding-top:8px;padding-bottom:8px" href="${esc(url(g))}" target="_blank" rel="noopener">🗺 ${segs.length>1?`全天路線 ${k+1}/${segs.length}：${esc(sn(g[0][0]))} → ${esc(sn(g[g.length-1][0]))}`:'全天路線（Google 地圖看總時間）'}</a>`).join('')}</div>`}
 function routeMap(i){
   // i=null：全程；i=某天：依那天實際排的地點（前晚住宿 → 各站 → 今晚住宿）畫路線，並放大到那天的範圍
@@ -341,9 +341,9 @@ function routeMap(i){
   return `<div class="fig"><svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="第${i+1}天路線示意圖">${g}</svg></div>${lbl.length?`<div style="font-size:14px;line-height:1.7;margin-top:6px">${lbl.map(([a,b])=>`<span style="display:inline-block;margin-right:10px"><b style="color:var(--red)">${a}</b> ${esc(b)}</span>`).join('')}</div>`:''}<div class="muted">示意圖：依經緯度標出位置，不是實際道路；「宿」是住宿。改了行程會跟著更新。</div>`;
 }
 /* ============ 今日 ============ */
-function stopLinks(s){
+function stopLinks(s,extra=''){
   const q=s.q||s.n;const place=safeUrl(s.map)||gmap(q);
-  return `<div class="links"><a href="${esc(s.q?gdir(s.q):place)}" target="_blank" rel="noopener">導航</a><a href="${esc(place)}" target="_blank" rel="noopener">Google 地點</a><a href="${esc(amap(q))}" target="_blank" rel="noopener">Apple 地圖</a>${safeUrl(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener">官網</a>`:''}${s.tel?`<a href="tel:${esc(s.tel)}">${esc(s.tel)}</a>`:''}${s.mc?`<span class="pill">MAPCODE ${esc(s.mc)}</span>`:''}</div>`}
+  return `<div class="links"><a href="${esc(s.q?gdir(s.q):place)}" target="_blank" rel="noopener">導航</a><a href="${esc(place)}" target="_blank" rel="noopener">Google 地點</a><a href="${esc(amap(q))}" target="_blank" rel="noopener">Apple 地圖</a>${safeUrl(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener">官網</a>`:''}${s.tel?`<a href="tel:${esc(s.tel)}">${esc(s.tel)}</a>`:''}${s.mc?`<span class="pill">MAPCODE ${esc(s.mc)}</span>`:''}${extra}</div>`}
 function hotelCard(h,title,i){if(!h)return'';
   const prev=i>0?hotelOf(i-1):null;
   return `<div class="card"><h2><span>${title}</span><span class="pill">${esc(h.nights||'')}</span></h2><div style="font-weight:900;font-size:18px">${esc(h.n)}</div><div class="jp addr">${esc(h.jp||'')}<br>${esc(h.addr||'')}</div>
@@ -380,7 +380,7 @@ function vToday(){
 function tixFor(i){const t=[...tickets().filter(x=>+x.day===i),...Object.values(PV.ptix).filter(x=>+x.day===i&&!x.del)];if(!t.length)return'';return `<h3>今天要用的票券</h3><div class="links">${t.map(x=>`<a href="#tix" data-showtix="${esc(x.id)}">${esc(x.k)}・${esc(x.n)}</a>`).join('')}</div>`}
 function stopList(l,edit,i){
   if(!l.length)return '<p class="empty">這天還沒有排地點</p>';const est=i!=null?planCheck(i).est:{};
-  return `<ul class="tl">${l.map(s=>`<li class="${s.done?'done':''}"><div class="tm">${s.t?esc(s.t):(est[s.id]!=null?`<span style="opacity:.6">約${m2hm(est[s.id])}</span>`:'—')}<small>${esc(s.ty||'')}</small>${(s.plan||'A')==='B'?'<small style="color:var(--red)">備案</small>':''}</div><div><div class="nm">${esc(s.n)}${s.lock?' <span class="lock">固定</span>':''}</div>${edit?'':pic(s)}${s.hr?`<div class="ds">營業 ${esc(s.hr)}</div>`:''}${s.fee?`<div class="ds">${esc(s.fee)}</div>`:''}${s.ds?`<div class="ds">${esc(s.ds)}</div>`:''}${s.eld?`<div class="ds">長輩：${esc(s.eld)}</div>`:''}${s.ok?`<div class="ds"><span class="pill g">已確認營業 ${esc(s.ok)}</span></div>`:''}${s.wn?`<div class="wn">⚠ ${esc(s.wn)}</div>`:''}${s.note?`<div class="nt">備註：${esc(s.note)}</div>`:''}${stopLinks(s)}<div class="links"><button type="button" data-edit="${esc(s.id)}">編輯 / 備註</button></div></div>
+  return `<ul class="tl">${l.map(s=>`<li class="${s.done?'done':''}"><div><div class="tm">${s.t?`<b>${esc(s.t)}</b>`:(est[s.id]!=null?`<b class="est">約 ${m2hm(est[s.id])}</b><span class="est">（預估）</span>`:'<b class="est">未排時間</b>')}<span class="pill">${esc(s.ty||'')}</span>${(s.plan||'A')==='B'?'<span class="pill r">備案</span>':''}${s.lock?'<span class="pill">固定</span>':''}</div><div class="nm">${esc(s.n)}</div>${edit?'':pic(s)}${s.hr?`<div class="ds">營業 ${esc(s.hr)}</div>`:''}${s.fee?`<div class="ds">${esc(s.fee)}</div>`:''}${s.ds?`<div class="ds">${esc(s.ds)}</div>`:''}${s.eld?`<div class="ds">長輩：${esc(s.eld)}</div>`:''}${s.ok?`<div class="ds"><span class="pill g">已確認營業 ${esc(s.ok)}</span></div>`:''}${s.wn?`<div class="wn">⚠ ${esc(s.wn)}</div>`:''}${s.note?`<div class="nt">備註：${esc(s.note)}</div>`:''}${stopLinks(s,`<button type="button" data-edit="${esc(s.id)}">編輯 / 備註</button>`)}</div>
   ${edit?`<div class="mv"><button type="button" aria-label="上移" data-mv="${esc(s.id)}" data-dir="-1">▲</button><button type="button" aria-label="下移" data-mv="${esc(s.id)}" data-dir="1">▼</button></div>`:`<button type="button" class="ck" aria-label="完成" data-done="${esc(s.id)}">${s.done?'✓':''}</button>`}</li>`).join('')}</ul>`}
 
 /* ============ 行程 ============ */

@@ -68,11 +68,11 @@ svg.i{width:20px;height:20px;flex:none}
 .warn b{display:block;margin-bottom:2px}
 .warn ul{margin:4px 0 0;padding-left:20px}
 .tl{list-style:none;margin:0;padding:0}
-.tl li{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.tl li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:14px 0;border-top:1px solid var(--line);align-items:start}
 .tl li:first-child{border-top:0}
-.tl .tm{font-weight:900;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.tl .tm small{display:block;font-weight:500;font-size:12px;color:var(--mute)}
-.tl .nm{font-weight:700;font-size:17px;line-height:1.3}
+.tl .tm{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:16px;font-variant-numeric:tabular-nums;margin-bottom:2px}.tl .tm b{font-weight:900}.tl .tm .est{color:var(--mute)}.tl .tm span.est{font-size:14px}
+
+.tl .nm{font-weight:700;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
 .tl .ds{font-size:14px;color:var(--mute);margin-top:2px;white-space:pre-line}
 .tl .wn{font-size:14px;color:var(--red);margin-top:3px}
 .tl .nt{font-size:14px;margin-top:4px;background:var(--soft);border-radius:8px;padding:4px 8px;white-space:pre-line}
@@ -197,7 +197,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 <div class="sheet" id="sheet"><div class="pane"><div class="hd"><b id="shT"></b><button class="btn sm" type="button" data-close>關閉</button></div><div id="shB"></div></div></div>
 <div class="full" id="full"><div class="bar"><b id="fuT"></b><button class="btn sm" type="button" id="fuX" style="background:#333;color:#fff;border-color:#555">關閉</button></div><div class="body" id="fuB"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data.enc.js?v=9"></script>
+<script src="data.enc.js?v=10"></script>
 <script>
 /* 行程資料是加密的：用專屬連結裡的 t 解開；金鑰只存在這支手機 */
 (async()=>{const K='hkd27v2:t',u=new URL(location.href);let t=u.searchParams.get('t');
@@ -208,7 +208,7 @@ if(!t||!window.TRIP_ENC||!(window.crypto&&crypto.subtle))return lock('請用私�
 try{const key=await crypto.subtle.importKey('raw',b(t),'AES-GCM',false,['decrypt']);
 const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(TRIP_ENC.iv)},key,b(TRIP_ENC.ct));
 window.TRIP=JSON.parse(new TextDecoder().decode(pt))}catch(e){localStorage.removeItem(K);return lock('專屬連結不完整或已更換，請重新點一次最新的專屬連結。')}
-const s=document.createElement('script');s.src='app.js?v=9';document.body.appendChild(s)})();
+const s=document.createElement('script');s.src='app.js?v=10';document.body.appendChild(s)})();
 </script>
 </body>
 </html>
