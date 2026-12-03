@@ -196,7 +196,7 @@ th{font-size:13px;color:var(--mute);font-weight:700}
 <div class="sheet" id="sheet"><div class="pane"><div class="hd"><b id="shT"></b><button class="btn sm" type="button" data-close>關閉</button></div><div id="shB"></div></div></div>
 <div class="full" id="full"><div class="bar"><b id="fuT"></b><button class="btn sm" type="button" id="fuX" style="background:#333;color:#fff;border-color:#555">關閉</button></div><div class="body" id="fuB"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data.enc.js?v=6"></script>
+<script src="data.enc.js?v=7"></script>
 <script>
 /* 行程資料是加密的：用專屬連結裡的 t 解開；金鑰只存在這支手機 */
 (async()=>{const K='hkd27v2:t',u=new URL(location.href);let t=u.searchParams.get('t');
@@ -207,7 +207,7 @@ if(!t||!window.TRIP_ENC||!(window.crypto&&crypto.subtle))return lock('請用私�
 try{const key=await crypto.subtle.importKey('raw',b(t),'AES-GCM',false,['decrypt']);
 const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(TRIP_ENC.iv)},key,b(TRIP_ENC.ct));
 window.TRIP=JSON.parse(new TextDecoder().decode(pt))}catch(e){localStorage.removeItem(K);return lock('專屬連結不完整或已更換，請重新點一次最新的專屬連結。')}
-const s=document.createElement('script');s.src='app.js?v=6';document.body.appendChild(s)})();
+const s=document.createElement('script');s.src='app.js?v=7';document.body.appendChild(s)})();
 </script>
 </body>
 </html>

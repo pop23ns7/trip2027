@@ -258,7 +258,8 @@ const openRange=hr=>{const m=/(\d{1,2}):(\d{2})\s*[–~\-－]\s*(\d{1,2}):(\d{2}
 // 依目前順序模擬一天：沒排時間的地點用「開車時間＋停留時間」往後推；出發時間沒寫死時，會為了趕上第一個有時間的地點往前提（最早 07:30）
 function planCheck(i){
   const d=DAYS[i],out={warns:[],est:{},driveMin:0,noLL:0};if(d.noCar)return out;
-  const l=dayStops(i),ho=hotelOf(i),prev=i>0?hotelOf(i-1):null,arr={};
+  const l=dayStops(i);if(!l.filter(x=>!x.lock).length&&!l.some(llOf)){out.empty=true;return out}
+  const ho=hotelOf(i),prev=i>0?hotelOf(i-1):null,arr={};
   let pos=hotelLL(prev),flex=!(l[0]&&l[0].t),cur=l[0]&&l[0].t?hm2m(l[0].t):(prev?9*60:null),shifted=false;
   if(l[0]&&l[0].t&&pos&&llOf(l[0]))cur-=driveMin(pos,llOf(l[0]));let start=cur;
   const late=[],shut=[],dark=[];
@@ -288,7 +289,8 @@ function planCheck(i){
   if(shifted&&start<8*60)out.warns.push(`要趕上行程，估計 ${m2hm(start)} 就得出發`);
   return out}
 function checkCard(i,compact){const d=DAYS[i];if(d.noCar)return'';const c=planCheck(i),hrs=c.driveMin/60;
-  const head=`依目前行程估算：開車約 <span style="font-weight:900">${Math.floor(hrs)} 小時 ${Math.round(c.driveMin%60)} 分</span>${c.hotelArr?`・約 ${m2hm(c.hotelArr)} 到住宿`:''}`;
+  const pb=dayPlan(i)==='B'?'（目前用 B 天候備案）':'';if(c.empty)return `<div class="muted">${pb||''}這個方案還沒有排地點，所以沒辦法估算車程。</div>`;
+  const head=`${pb}依目前行程估算：開車約 <span style="font-weight:900">${Math.floor(hrs)} 小時 ${Math.round(c.driveMin%60)} 分</span>${c.hotelArr?`・約 ${m2hm(c.hotelArr)} 到住宿`:''}`;
   const tip=c.noLL?`<div class="muted">有 ${c.noLL} 個地點沒有位置，沒算進去（編輯地點 →「位置」選最近的地方）。</div>`:'';
   const note='<div class="muted">直線距離 × 雪地時速估算，只是參考；出發前請用「全天路線」看 Google 地圖的即時時間。</div>';
   if(!c.warns.length)return compact?`<div class="muted">✓ ${head}</div>${tip}`:`<div class="card"><h2><span>行程檢查</span><span class="pill g">時間 OK</span></h2><div>${head}</div>${tip}${note}</div>`;
