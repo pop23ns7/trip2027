@@ -277,10 +277,54 @@ table.xl td.bad{color:var(--red);font-weight:800}
  @keyframes fall{0%{opacity:0;transform:translateY(0) rotate(0)}10%{opacity:1}100%{opacity:0;transform:translateY(80vh) rotate(200deg)}}
 }
 @media print{header.top,nav.tabs,.qbar,.fab{display:none}body{padding:0}}
+.pill.tg{background:#fff4d6;color:#7a4b00;font-weight:700}.cl-h{display:block;color:#555;font-size:15px;margin-top:2px}.ideas-in{margin-top:12px}
+
+/* 第二批：小雪＋動畫 */
+.yk{display:flex;gap:10px;align-items:center;margin:0 0 14px}
+.yk-f{flex:none;border:0;background:none;padding:0;cursor:pointer;line-height:0}
+.yk-b{position:relative;flex:1;background:#eef5ff;border:1.5px solid #c9dcf7;border-radius:16px;padding:10px 12px;font-size:16px;line-height:1.5;color:var(--ink)}
+.yk-b b{display:block;color:#1b56a8;font-size:14px}
+.yk-b::before{content:"";position:absolute;left:-9px;top:22px;border:8px solid transparent;border-right-color:#c9dcf7;border-left:0}
+.yuki{display:block;overflow:visible}
+.done-all .nx-ico .yuki{margin:0 auto}
+.tour-y{float:right;margin:-4px 0 0 8px}
+header.top{position:relative;overflow:hidden}
+.hsnow{position:absolute;inset:0;pointer-events:none;z-index:0}
+.hsnow i{position:absolute;top:-16px;font-style:normal;color:#fff;opacity:0;font-size:12px}
+header.top .wrap{position:relative;z-index:1}
+.flip{display:inline-flex;gap:2px}
+.fd{display:inline-block;min-width:.75em;text-align:center;background:rgba(255,255,255,.18);border-radius:4px;padding:0 2px;font-weight:700}
+.burst{position:fixed;width:0;height:0;pointer-events:none;z-index:90}
+.burst i{position:absolute;left:-8px;top:-10px;font-style:normal;color:#5d9bf0;font-size:18px;opacity:0}
+.burst .bcar{position:absolute;left:-14px;top:-14px;font-size:26px;opacity:0}
+@media (prefers-reduced-motion:no-preference){
+ .hsnow i{animation:hfall linear infinite;animation-duration:var(--t);animation-delay:var(--dl)}
+ @keyframes hfall{0%{opacity:0;transform:translate(0,0)}10%{opacity:.75}90%{opacity:.6}100%{opacity:0;transform:translate(var(--sx),260px)}}
+ .anim .fd{animation:flipIn .7s cubic-bezier(.3,1.4,.6,1) both;animation-delay:calc(.15s + var(--k)*.12s);transform-origin:50% 50%;backface-visibility:hidden}
+ @keyframes flipIn{0%{transform:perspective(200px) rotateX(-100deg);opacity:0}60%{transform:perspective(200px) rotateX(15deg);opacity:1}100%{transform:none}}
+ .anim .yk .yuki{animation:hop .7s cubic-bezier(.3,1.6,.6,1) .35s both}
+ .anim .yk-b{animation:fadeIn .4s ease-out .7s both}
+ @keyframes hop{0%{transform:translateY(20px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+ .yk-f.wave .yuki{animation:wave .8s ease-in-out}
+ @keyframes wave{20%{transform:rotate(-12deg) translateY(-6px)}45%{transform:rotate(10deg)}70%{transform:rotate(-6deg) translateY(-3px)}100%{transform:none}}
+ .yk-f.wave .y-tail,.anim .yk-hop .y-tail{transform-origin:70px 80px;animation:tail .5s ease-in-out 2 alternate}
+ @keyframes tail{to{transform:rotate(18deg)}}
+ .yk-hop .yuki{animation:hop .8s cubic-bezier(.3,1.6,.6,1) both}
+ .tour-y .yuki{animation:hop .5s cubic-bezier(.3,1.6,.6,1) both}
+ .burst i{animation:burst 1s ease-out forwards}
+ @keyframes burst{0%{opacity:1;transform:translate(0,0) scale(.4)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1) rotate(160deg)}}
+ .burst .bcar{animation:zoom 1s ease-in forwards}
+ @keyframes zoom{0%{opacity:0;transform:translateX(30px) scaleX(-1)}20%{opacity:1}100%{opacity:0;transform:translateX(170px) scaleX(-1)}}
+ [data-dir=r].anim #view{animation:slideL .32s ease-out}
+ [data-dir=l].anim #view{animation:slideR .32s ease-out}
+ @keyframes slideL{from{opacity:.2;transform:translateX(48px)}}
+ @keyframes slideR{from{opacity:.2;transform:translateX(-48px)}}
+}
+.next .pic svg{max-height:none}
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap">
+<header class="top"><div class="hsnow" aria-hidden="true"><i style="left:6%;--t:9s;--dl:0s;--sx:14px;font-size:11px">❄</i><i style="left:18%;--t:11s;--dl:3.5s;--sx:-10px;font-size:14px">❄</i><i style="left:31%;--t:10s;--dl:6s;--sx:12px;font-size:10px">❄</i><i style="left:45%;--t:12s;--dl:1.8s;--sx:-14px;font-size:13px">❄</i><i style="left:58%;--t:9.5s;--dl:4.6s;--sx:10px;font-size:11px">❄</i><i style="left:70%;--t:11.5s;--dl:0.8s;--sx:-12px;font-size:15px">❄</i><i style="left:82%;--t:10.5s;--dl:5.4s;--sx:14px;font-size:10px">❄</i><i style="left:93%;--t:12.5s;--dl:2.6s;--sx:-8px;font-size:12px">❄</i></div><div class="wrap">
   <div class="row"><span>北海道雪國之旅・四人同行</span><span style="display:flex;gap:6px"><button class="sync" id="sync" type="button"><i class="dot" id="dot"></i><span id="syncT">單機</span></button><button class="sos" type="button" data-tool="sos">緊急</button></span></div>
   <div class="sign" id="sign"><div class="day">載入中…</div><h1>北海道</h1></div>
   <div class="strip" id="strip"></div>
@@ -292,7 +336,7 @@ table.xl td.bad{color:var(--red);font-weight:800}
 <div class="sheet" id="sheet"><div class="pane"><div class="hd"><b id="shT"></b><button class="btn sm" type="button" data-close>關閉</button></div><div id="shB"></div></div></div>
 <div class="full" id="full"><div class="bar"><b id="fuT"></b><button class="btn sm" type="button" id="fuX" style="background:#333;color:#fff;border-color:#555">關閉</button></div><div class="body" id="fuB"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="data.enc.js?v=13"></script>
+<script src="data.enc.js?v=14"></script>
 <script>
 /* 行程資料是加密的：用專屬連結裡的 t 解開；金鑰只存在這支手機 */
 (async()=>{const K='hkd27v2:t',u=new URL(location.href);let t=u.searchParams.get('t');
@@ -303,7 +347,7 @@ if(!t||!window.TRIP_ENC||!(window.crypto&&crypto.subtle))return lock('請用私�
 try{const key=await crypto.subtle.importKey('raw',b(t),'AES-GCM',false,['decrypt']);
 const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b(TRIP_ENC.iv)},key,b(TRIP_ENC.ct));
 window.TRIP=JSON.parse(new TextDecoder().decode(pt))}catch(e){localStorage.removeItem(K);return lock('專屬連結不完整或已更換，請重新點一次最新的專屬連結。')}
-const s=document.createElement('script');s.src='app.js?v=13';document.body.appendChild(s)})();
+const s=document.createElement('script');s.src='app.js?v=14';document.body.appendChild(s)})();
 </script>
 </body>
 </html>
