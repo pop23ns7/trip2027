@@ -170,16 +170,29 @@ function curDayIdx(){return DAYS.findIndex(d=>d.d===jstDate())}
 
 /* ============ 狀態與路由 ============ */
 let view='today',sel=Math.max(0,curDayIdx()),moneyTab='me',tixFilter='全部',calc={s:'',dir:'j',open:load('calcOpen')??false};
-const TABS=[['today','今日'],['plan','行程'],['tix','票券'],['money','記帳'],['tools','工具']];
+const TABS=[['today','今天'],['plan','行程表'],['tix','票券'],['money','記帳'],['tools','工具']];
+const tabsNow=()=>TABS.filter(([k])=>!simple()||['today','plan','tools'].includes(k));
 let prevView='today',prevY=0;const yOf={};
 function route(){const h=location.hash.slice(1);const nv=TABS.some(t=>t[0]===h)?h:'today';if(nv!==view){yOf[view]=scrollY;prevView=route.back?'today':view}view=nv;render();scrollTo(0,route.back?(yOf[view]||0):0);route.back=false}
 addEventListener('hashchange',route);
 let popId=null;const popIt=id=>{popId=id;clearTimeout(popIt.h);popIt.h=setTimeout(()=>popId=null,900)};
 function snowfall(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const w=document.createElement('div');w.className='snow';w.setAttribute('aria-hidden','true');for(let k=0;k<16;k++){const f=document.createElement('i');f.textContent='❄';f.style.left=(Math.random()*94+2)+'%';f.style.setProperty('--d',(Math.random()*.8).toFixed(2)+'s');f.style.fontSize=(16+Math.random()*14)+'px';w.appendChild(f)}document.body.appendChild(w);setTimeout(()=>w.remove(),3600);toast('今天的出發前確認都完成了，路上小心 ❄')}
+/* ============ 第一次打開的導覽 ============ */
+function startTour(force){
+  if(startTour.on||(!force&&load('tourDone')))return;startTour.on=1;
+  const steps=[['.card.next','這是「下一站」：接下來要去的地方。照片、時間都在這裡。'],['.card.next .btn.pri','點「開始導航」，就會打開 Google 地圖帶路。'],['.tiles','這四格是今天的重點：開車多久、幾點天黑、有沒有提醒、住哪裡。點一下看詳細。'],['header .sos','遇到狀況按「緊急」：有緊急電話和日文求助卡。']].filter(([q])=>document.querySelector(q));
+  const w=document.createElement('div');w.className='tour';w.setAttribute('role','dialog');w.setAttribute('aria-label','使用教學');document.body.appendChild(w);
+  let k=0;const end=()=>{w.remove();startTour.on=0;save('tourDone',1)};
+  const show=()=>{if(k>=steps.length)return end();const el=document.querySelector(steps[k][0]);if(!el)return end();
+    el.scrollIntoView({block:'center'});setTimeout(()=>{const r=el.getBoundingClientRect(),p=8,top=r.bottom+14<innerHeight-190;
+      w.innerHTML=`<div class="tour-spot" style="left:${r.left-p}px;top:${r.top-p}px;width:${r.width+p*2}px;height:${r.height+p*2}px"></div><div class="tour-b" style="${top?`top:${Math.min(r.bottom+14,innerHeight-200)}px`:`bottom:${Math.max(innerHeight-r.top+14,20)}px`}"><div class="tour-n">${k+1} / ${steps.length}</div><div class="tour-t">${steps[k][1]}</div><div class="btns"><button class="btn pri" type="button" data-tnext>${k===steps.length-1?'知道了，開始使用':'下一步'}</button><button class="btn ghost" type="button" data-tskip>略過</button></div></div>`;
+      w.querySelector('[data-tnext]').onclick=e=>{e.stopPropagation();k++;show()};w.querySelector('[data-tskip]').onclick=e=>{e.stopPropagation();end()}},250)};
+  show();
+}
 let rq=0;function rerender(){cancelAnimationFrame(rq);rq=requestAnimationFrame(render)}
 const sheetOpen=()=>$('#sheet').classList.contains('open');
 function render(){
-  $('#tabs').innerHTML=TABS.map(([k,n])=>`<a href="#${k}" class="${view===k?'on':''}">${I[k]}${n}</a>`).join('');
+  $('#tabs').innerHTML=tabsNow().map(([k,n])=>`<a href="#${k}" class="${view===k?'on':''}">${I[k]}${n}</a>`).join('');
   const ak=view+':'+sel;document.body.classList.toggle('anim',ak!==render.ak);render.ak=ak;
   renderHead();
   const v=$('#view');
@@ -188,6 +201,7 @@ function render(){
   if(view==='today'){qb.hidden=false;qb.innerHTML=`<div class="in">${quickTools()}</div>`;document.body.style.paddingBottom='calc(220px + env(safe-area-inset-bottom))'}else{qb.hidden=true;document.body.style.paddingBottom=''}
   $('#fab').innerHTML=view==='money'?`<button class="btn blue" type="button" data-act="addExpPhoto">${I.cam}拍發票</button><button class="btn pri" type="button" data-act="addExp">＋記一筆</button>`:view==='tix'?`<button class="btn pri" type="button" data-act="addTix">＋新增票券</button>`:'';
   status();hydrate();
+  if(view==='today'&&!load('tourDone')&&!startTour.on)setTimeout(()=>{if(view==='today'&&!sheetOpen())startTour()},900);
 }
 function renderHead(){
   const t=curDayIdx(),d=DAYS[sel];
@@ -201,14 +215,10 @@ function renderHead(){
 const dayIcons=i=>{const d=DAYS[i],a=[];if(i===0||i===DAYS.length-1)a.push(['✈️','搭飛機']);if(d.driveH>=4)a.push(['🚗','長途開車']);if(d.temp&&d.temp[0]<=-3)a.push(['⛄','特別冷（高溫 '+d.temp[0]+'° 以下）']);return a.map(([e,t])=>`<span class="dicon" title="${t}" aria-label="${t}">${e}</span>`).join('')};
 function nextStop(i){const l=dayStops(i);if(curDayIdx()===i){const hm=jstHM();return l.find(s=>!s.done&&(!s.t||s.t>=hm))||l.find(s=>!s.done)}return l.find(s=>!s.done)}
 function quickTools(){
-  const h=hotelOf(sel);const city=(DAYS[sel].city.split('→').pop()||'').trim();
+  const h=hotelOf(sel);
   return `${h?`<a href="${esc(gdir(h.addr))}" target="_blank" rel="noopener" class="r">${I.bed}回飯店</a>`:''}
-  <button type="button" data-act="addExp">${I.money}記一筆</button>
-  <button type="button" data-tool="calc">${I.yen}換算</button>
   <button type="button" data-tool="jp">${I.talk}日文卡</button>
-  <a href="https://www.google.com/search?q=${enc(city+' 天気')}" target="_blank" rel="noopener">${I.snow}天氣</a>
-  <a href="https://northern-road.jp/navi/" target="_blank" rel="noopener">${I.road}路況</a>
-  <button type="button" data-tool="tax">${I.tax}退稅</button>
+  ${simple()?'':`<button type="button" data-act="addExp">${I.money}記一筆</button>`}
   <button type="button" data-tool="sos">${I.sos}緊急</button>`;
 }
 
@@ -354,31 +364,70 @@ function hotelCard(h,title,i){if(!h)return'';
   <dl class="kv"><dt>入住 / 退房</dt><dd>${esc(h.in||'')} ／ ${esc(h.out||'')}</dd>${h.code?`<dt>確認碼</dt><dd class="code">${esc(h.code)}</dd>`:''}${h.room?`<dt>房型</dt><dd>${esc(h.room)}</dd>`:''}${h.tel?`<dt>電話</dt><dd><a href="tel:${esc(h.tel)}">${esc(h.tel)}</a></dd>`:''}${h.park?`<dt>停車</dt><dd>${esc(h.park)}</dd>`:''}${h.note?`<dt>備註</dt><dd>${esc(h.note)}</dd>`:''}</dl>
   <div class="btns"><a class="btn pri" href="${esc(gdir(h.addr||h.n))}" target="_blank" rel="noopener">${I.nav}導航到飯店</a><button class="btn" type="button" data-jp="${esc(h.id)}">給司機看</button></div>
   <div class="links">${prev&&prev.id!==h.id?`<a href="${esc(gdir(h.addr,prev.addr))}" target="_blank" rel="noopener">從 ${esc(prev.n)} 開過來的路線</a>`:''}<a href="${esc(gmap('レストラン '+(h.addr||'')))}" target="_blank" rel="noopener">附近餐廳</a><a href="${esc(gmap('コンビニ '+(h.addr||'')))}" target="_blank" rel="noopener">附近便利商店</a><a href="${esc(gmap('ガソリンスタンド '+(h.addr||'')))}" target="_blank" rel="noopener">附近加油站</a>${i!=null?`<button type="button" data-hoteldays="${i}">換這晚的住宿</button>`:''}</div></div>`}
+/* ============ 簡單／完整模式、縮圖、精簡清單 ============ */
+let MODE=load('mode')||'simple';const simple=()=>MODE==='simple';
+const TYI={'景點':['🏞️','#e3f1e6'],'購物':['🛍️','#f6e9f3'],'餐飲':['🍜','#fbeedd'],'交通':['🚗','#e3edf8'],'住宿':['🏨','#ece8f7'],'其他':['📍','#eef1f4']};
+const thumb=(s,big)=>{const c=big?'th big':'th';const ph=(T.PHOTO||{})[s.id];
+  if(ph)return `<span class="${c}"><img src="img/${esc(s.id)}.jpg" alt="" loading="lazy"></span>`;
+  if(s.img)return `<span class="${c}">${scene(s.img,s.n)}</span>`;
+  const [e,bg]=TYI[s.ty]||TYI['其他'];return `<span class="${c} ico" style="background:${bg}">${e}</span>`};
+const openSecs=new Set();
+const sec=(id,icon,title,body,extra='')=>`<details class="card more" data-sec="${id}" id="sec-${id}" ${openSecs.has(id)?'open':''}><summary><span class="mi">${icon}</span><span class="mt">${title}</span>${extra}<span class="chev">▾</span></summary><div class="mb">${body}</div></details>`;
+function compactList(l,i){
+  if(!l.length)return '<p class="empty">這天還沒有排地點</p>';const est=i!=null?planCheck(i).est:{};
+  return `<ul class="cl">${l.map(s=>`<li class="${s.done?'done':''}"><button type="button" class="cl-main" data-sview="${esc(s.id)}">${thumb(s)}<span class="cl-tx"><span class="cl-t">${s.t?`<b>${esc(s.t)}</b>`:(est[s.id]!=null?`<b class="est">約 ${m2hm(est[s.id])}</b>`:'<b class="est">未排時間</b>')}${(s.plan||'A')==='B'?' <span class="pill r">備案</span>':''}</span><span class="cl-n">${esc(s.n)}</span>${s.wn?`<span class="cl-w">⚠ ${esc(s.wn)}</span>`:''}</span></button><button type="button" class="ck ${popId===s.id?'pop':''}" aria-label="${s.done?'取消完成':'標記已到達'}" data-done="${esc(s.id)}">${s.done?'<svg class="ckd" viewBox="0 0 24 24"><path pathLength="1" d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>':''}</button></li>`).join('')}</ul>`}
+function stopView(id){const s=stops().find(x=>x.id===id);if(!s)return;
+  const nav=s.q?gdir(s.q):(safeUrl(s.map)||gdir(s.n));
+  sheet(s.n,`${pic(s)||`<div style="text-align:center;font-size:56px">${(TYI[s.ty]||TYI['其他'])[0]}</div>`}
+   <div class="tm" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0">${s.t?`<b style="font-size:20px">${esc(s.t)}</b>`:''}<span class="pill">${esc(s.ty||'')}</span>${s.lock?'<span class="pill">固定</span>':''}</div>
+   ${s.wn?`<div class="warn">⚠ ${esc(s.wn)}</div>`:''}
+   <div class="facts">${s.hr?`<div><span>🕘</span><div>${esc(s.hr)}</div></div>`:''}${s.fee?`<div><span>💴</span><div>${esc(s.fee)}</div></div>`:''}${s.eld?`<div><span>👵</span><div>${esc(s.eld)}</div></div>`:''}${s.ds?`<div><span>💡</span><div style="white-space:pre-line">${esc(s.ds)}</div></div>`:''}${s.note?`<div><span>📝</span><div style="white-space:pre-line">${esc(s.note)}</div></div>`:''}${s.tel?`<div><span>📞</span><div><a href="tel:${esc(s.tel)}">${esc(s.tel)}</a></div></div>`:''}</div>
+   <div class="btns"><a class="btn pri" style="flex:1" href="${esc(nav)}" target="_blank" rel="noopener">${I.nav}開始導航</a><button class="btn" type="button" data-done="${esc(s.id)}" data-close>${s.done?'取消完成':'已到達 ✓'}</button></div>
+   ${stopLinks(s,simple()?'':`<button type="button" data-edit="${esc(s.id)}">編輯 / 備註</button>`)}`)}
+
 function vToday(){
-  const i=sel,d=DAYS[i],l=dayStops(i),nx=nextStop(i),dd=dayDoc(i);
+  const i=sel,d=DAYS[i],l=dayStops(i),nx=nextStop(i),dd=dayDoc(i),c=planCheck(i),ho=hotelOf(i);
   let h='';
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
+  if(ios&&!standalone&&!load('a2hsHide'))h+=`<div class="warn"><b>請加入主畫面</b>iPhone 會清掉 7 天沒開的網站資料。請按 Safari 下方的「分享」→「加入主畫面」，之後都從主畫面圖示打開（沒網路也能用）。<div class="btns"><button class="btn sm" type="button" data-act="a2hsHide">我加好了，不再顯示</button></div></div>`;
+  // 出發前安全確認：早上還沒勾完時放最上面並展開；其他時間收在「更多」
   const safe=dd.safe||{},SI=safeItems(i);const sn=SI.filter(x=>safe[x.id]).length;
-  // 出發前安全確認：可收起/展開；記住每天的選擇；沒選過時，只有「當天早上 10 點前且還沒勾完」才自動展開
   const so=(load('safeOpen')||{})[i];const isMorning=curDayIdx()===i&&jstHM()<'10:00';
   const sOpen=so!==undefined?so:(isMorning&&sn<SI.length);
-  h+=`<details class="card safe" data-safeday="${i}" ${sOpen?'open':''}><summary><h2 style="margin:0"><span>出發前安全確認</span><span style="display:flex;gap:8px;align-items:center"><span class="pill ${SI.length&&sn===SI.length?'g':'r'}">${sn}/${SI.length}</span><span class="lbl">${sOpen?'收起 ▲':'展開 ▼'}</span></span></h2></summary><div style="margin-top:8px">${SI.map(x=>`<div class="chk ${popId===x.id?'pop':''}" data-saferow="${esc(x.id)}"><input type="checkbox" data-safe="${esc(x.id)}" ${safe[x.id]?'checked':''} aria-label="完成"><span style="flex:1">${esc(x.t)}</span><button class="btn sm ghost" type="button" data-safeedit="${esc(x.id)}">改</button><button class="btn sm ghost" type="button" data-safedel="${esc(x.id)}">刪</button></div>`).join('')||'<p class="empty">這天還沒有確認項目</p>'}
-   <form class="safeadd" style="display:flex;gap:8px;margin-top:10px"><input name="n" placeholder="新增這天要注意的事，例如：帶冰爪" style="flex:1;min-width:0;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink);font-size:16px"><button class="btn blue" type="submit">新增</button></form>
-   <p class="muted" style="margin:6px 0 0">每天的項目可以自己新增、修改、刪除，四人共用：一人勾了或改了大家都看得到。駕駛開車時不要操作手機，交給副駕。</p></div></details>`;
-  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches;
-  if(ios&&!standalone&&!load('a2hsHide'))h=`<div class="warn"><b>請加入主畫面</b>iPhone 會清掉 7 天沒開的網站資料。請按 Safari 下方的「分享」→「加入主畫面」，之後都從主畫面圖示打開（沒網路也能用）。<div class="btns"><button class="btn sm" type="button" data-act="a2hsHide">我加好了，不再顯示</button></div></div>`+h;
-  h+=`<div class="seg" role="group" aria-label="行程方案"><button type="button" data-plan="A" class="${dayPlan(i)==='A'?'on':''}">A 正常行程</button><button type="button" data-plan="B" class="${dayPlan(i)==='B'?'on':''}">B 天候備案</button></div>`;
-  if(nx){h+=`<div class="card next"><span class="tag">下一站</span><span class="pulse" aria-hidden="true"></span>${nx.t?` <b style="font-size:20px;margin-left:6px">${esc(nx.t)}</b>`:''}${nx.lock?' <span class="lock">固定</span>':''}<div class="nm">${esc(nx.n)}</div>${pic(nx)}
-   <div class="meta">${nx.hr?`<span>營業 ${esc(String(nx.hr).split('\n')[0])}</span>`:''}${nx.fee?`<span>${esc(nx.fee)}</span>`:''}${nx.ok?`<span class="pill g">已確認營業 ${esc(nx.ok)}</span>`:''}</div>
-   ${nx.ds?`<div class="muted" style="white-space:pre-line;margin-top:6px">${esc(nx.ds)}</div>`:''}${nx.wn?`<div class="warn" style="margin:8px 0 0">${esc(nx.wn)}</div>`:''}${nx.note?`<div class="tl"><div class="nt">備註：${esc(nx.note)}</div></div>`:''}
-   <div class="btns"><a class="btn pri" href="${esc(nx.q?gdir(nx.q):(safeUrl(nx.map)||gdir(nx.n)))}" target="_blank" rel="noopener">${I.nav}開始導航</a><button class="btn" type="button" data-done="${esc(nx.id)}">已到達 ✓</button></div>${stopLinks(nx)}${tixFor(i)}</div>`}
-  h+=`<div class="warn"><b>今天要注意</b><ul>${d.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`;
-  h+=checkCard(i);
-  h+=`<div class="card"><h2><span>今天的時間與路線</span><span class="lbl">1 月平年約 ${d.temp[0]}° / ${d.temp[1]}°</span></h2>${timeline(i)}${driveBar(i)}<h3>路線</h3>${routeMap(i)}<div class="muted">原本規劃：${esc(d.drive)}</div>${dayRoute(i)}</div>`;
-  h+=`<div class="card"><h2><span>今日行程</span><span class="pill">${l.filter(s=>s.done).length}/${l.length} 完成</span></h2>${stopList(l,false,i)}${dd.note?`<div class="tl"><div class="nt">今天的備註：${esc(dd.note)}</div></div>`:''}<div class="btns"><button class="btn sm" type="button" data-daynote="${i}">寫今天的備註</button><a class="btn sm" href="#plan">調整行程</a></div></div>`;
-  h+=`<div class="card"><h2>今天的實用資訊</h2>${d.info.map(([t,txt,...ls])=>`<h3>${esc(t)}</h3><div style="font-size:15px">${esc(txt)}</div>${ls.length?`<div class="links">${ls.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>`:''}`).join('')}${i>=7?`<div class="btns"><button class="btn sm blue" type="button" data-tool="tax">退稅新制流程</button></div>`:''}</div>`;
-  const ho=hotelOf(i);if(ho)h+=hotelCard(ho,'今晚住宿',i);
-  const mine=exps().filter(e=>e.d===d.d);const fd=fund().filter(e=>e.d===d.d&&e.kind!=='in');
-  h+=`<div class="card"><h2><span>今天的花費</span><a class="btn sm" href="#money">記帳</a></h2><div class="row2"><div class="stat"><div class="lbl">我自己 <span class="priv">只有我看得到</span></div><div class="v">NT$ ${n0(mine.reduce((a,e)=>a+twd(e),0))}</div></div><div class="stat"><div class="lbl">公基金 <span class="shr">四人共享</span></div><div class="v">¥ ${n0(fd.reduce((a,e)=>a+jpy(e),0))}</div></div></div></div>`;
+  const safeHTML=`<details class="card safe" data-safeday="${i}" ${sOpen?'open':''}><summary><h2 style="margin:0"><span>🛡️ 出發前安全確認</span><span style="display:flex;gap:8px;align-items:center"><span class="pill ${SI.length&&sn===SI.length?'g':'r'}">${sn}/${SI.length}</span><span class="lbl">${sOpen?'收起 ▲':'展開 ▼'}</span></span></h2></summary><div style="margin-top:8px">${SI.map(x=>`<div class="chk ${popId===x.id?'pop':''}" data-saferow="${esc(x.id)}"><input type="checkbox" data-safe="${esc(x.id)}" ${safe[x.id]?'checked':''} aria-label="完成"><span style="flex:1">${esc(x.t)}</span>${simple()?'':`<button class="btn sm ghost" type="button" data-safeedit="${esc(x.id)}">改</button><button class="btn sm ghost" type="button" data-safedel="${esc(x.id)}">刪</button>`}</div>`).join('')||'<p class="empty">這天還沒有確認項目</p>'}
+   ${simple()?'':`<form class="safeadd" style="display:flex;gap:8px;margin-top:10px"><input name="n" placeholder="新增這天要注意的事，例如：帶冰爪" style="flex:1;min-width:0;min-height:48px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink);font-size:16px"><button class="btn blue" type="submit">新增</button></form>`}
+   <p class="muted" style="margin:6px 0 0">四人共用：一人勾了大家都看得到。駕駛開車時不要操作手機，交給副駕。</p></div></details>`;
+  if(sOpen)h+=safeHTML;
+  // ① 下一站大卡：照片在最上面
+  if(nx){const nav=nx.q?gdir(nx.q):(safeUrl(nx.map)||gdir(nx.n));
+    h+=`<div class="card next">${pic(nx)||`<div class="nx-ico">${(TYI[nx.ty]||TYI['其他'])[0]}</div>`}<div class="nx-hd"><span class="tag">下一站</span><span class="pulse" aria-hidden="true"></span>${nx.t?`<b class="nx-t">${esc(nx.t)}</b>`:(c.est[nx.id]!=null?`<b class="nx-t est">約 ${m2hm(c.est[nx.id])}</b>`:'')}</div><div class="nm">${esc(nx.n)}</div>
+     ${nx.hr?`<div class="meta"><span>🕘 ${esc(String(nx.hr).split('\n')[0])}</span></div>`:''}${nx.wn?`<div class="warn" style="margin:8px 0 0">⚠ ${esc(nx.wn)}</div>`:''}
+     <div class="btns"><a class="btn pri big" href="${esc(nav)}" target="_blank" rel="noopener">${I.nav}開始導航</a><button class="btn" type="button" data-done="${esc(nx.id)}">已到達 ✓</button></div>
+     <div class="btns" style="margin-top:6px"><button class="btn sm ghost" type="button" data-sview="${esc(nx.id)}">ℹ️ 這一站的詳細資料</button></div></div>`}
+  else h+=`<div class="card next done-all"><div class="nx-ico">🎉</div><div class="nm" style="text-align:center">今天的行程都完成了</div>${ho?`<div class="btns"><a class="btn pri big" href="${esc(gdir(ho.addr||ho.n))}" target="_blank" rel="noopener">${I.bed}導航回 ${esc(ho.n)}</a></div>`:''}</div>`;
+  // ② 四格圖示摘要
+  const nW=d.warn.length+c.warns.length,hrs=d.noCar?d.driveH:c.driveMin/60;
+  h+=`<div class="tiles">
+   <button type="button" class="tile ${hrs>4?'bad':''}" data-goto="route"><span class="te">🚗</span><b>${d.noCar?'不開車':Math.round(hrs*10)/10+' 小時'}</b><small>今天開車</small></button>
+   <button type="button" class="tile" data-goto="route"><span class="te">🌇</span><b>${d.set?esc(d.set):'—'}</b><small>日落・${d.temp[0]}°/${d.temp[1]}°</small></button>
+   <button type="button" class="tile ${nW?'warnt':'okt'}" data-goto="warn"><span class="te">${nW?'⚠️':'✅'}</span><b>${nW?nW+' 項':'沒問題'}</b><small>提醒</small></button>
+   <button type="button" class="tile" data-goto="hotel"><span class="te">🏨</span><b class="ell">${ho?esc(ho.n):'不住宿'}</b><small>今晚住宿</small></button></div>`;
+  // ③ 今天的站點（縮圖清單，點一下看詳細）
+  h+=`<div class="card"><h2><span>📍 今天的行程</span><span class="pill">${l.filter(s=>s.done).length}/${l.length} 完成</span></h2>${dayPlan(i)==='B'?'<div class="warn" style="margin:0 0 8px">☔ 今天用 B 天候備案</div>':''}${compactList(l,i)}<p class="muted" style="margin:8px 0 0">點照片或名稱看詳細資料；右邊方框打勾＝已到達。</p></div>`;
+  // ④ 更多（收起來，要用再點）
+  let m='';
+  if(!sOpen)m+=safeHTML;
+  m+=sec('warn','⚠️','今天要注意',`<ul style="margin:0;padding-left:20px">${d.warn.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>${checkCard(i,true)}`,nW?`<span class="pill r">${nW}</span>`:'');
+  m+=sec('route','🗺️','時間與路線',`${timeline(i)}${driveBar(i)}${routeMap(i)}<div class="muted">原本規劃：${esc(d.drive)}</div>${dayRoute(i)}`);
+  if(!simple())m+=sec('ab','☔','天候備案（A／B）',`<div class="seg" role="group" aria-label="行程方案"><button type="button" data-plan="A" class="${dayPlan(i)==='A'?'on':''}">A 正常行程</button><button type="button" data-plan="B" class="${dayPlan(i)==='B'?'on':''}">B 天候備案</button></div><p class="muted" style="margin:0">切換後四人同步。</p>`);
+  m+=sec('info','💡','今天的實用資訊',`${d.info.map(([t,txt,...ls])=>`<h3>${esc(t)}</h3><div style="font-size:16px">${esc(txt)}</div>${ls.length?`<div class="links">${ls.map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>`:''}`).join('')}${i>=7?`<div class="btns"><button class="btn sm blue" type="button" data-tool="tax">退稅新制流程</button></div>`:''}`);
+  if(ho)m+=sec('hotel','🏨','今晚住宿',hotelCard(ho,ho.n,i).replace(/^<div class="card">/,'<div>'));
+  const tx=tixFor(i);if(tx&&!simple())m+=sec('tix','🎫','今天要用的票券',tx);
+  if(!simple()){const mine=exps().filter(e=>e.d===d.d);const fd=fund().filter(e=>e.d===d.d&&e.kind!=='in');
+    m+=sec('money','💴','今天的花費',`<div class="row2"><div class="stat"><div class="lbl">我自己 <span class="priv">只有我</span></div><div class="v">NT$ ${n0(mine.reduce((a,e)=>a+twd(e),0))}</div></div><div class="stat"><div class="lbl">公基金 <span class="shr">四人</span></div><div class="v">¥ ${n0(fd.reduce((a,e)=>a+jpy(e),0))}</div></div></div><div class="btns"><a class="btn sm" href="#money">去記帳</a></div>`);
+    m+=sec('note','📝','今天的備註',`${dd.note?`<div style="white-space:pre-line">${esc(dd.note)}</div>`:'<p class="muted">還沒有備註</p>'}<div class="btns"><button class="btn sm" type="button" data-daynote="${i}">寫備註</button><a class="btn sm" href="#plan">調整行程</a></div>`)}
+  h+=`<h3 class="more-h">更多（點一下展開）</h3>${m}`;
+  h+=`<p class="muted" style="text-align:center;margin-top:14px">${simple()?'目前是「簡單模式」。要記帳、改行程，請到「工具」切換完整模式。':'目前是「完整模式」。'}</p>`;
   return h;
 }
 function tixFor(i){const t=[...tickets().filter(x=>+x.day===i),...Object.values(PV.ptix).filter(x=>+x.day===i&&!x.del)];if(!t.length)return'';return `<h3>今天要用的票券</h3><div class="links">${t.map(x=>`<a href="#tix" data-showtix="${esc(x.id)}">${esc(x.k)}・${esc(x.n)}</a>`).join('')}</div>`}
@@ -389,17 +438,30 @@ function stopList(l,edit,i){
 
 /* ============ 行程 ============ */
 function vPlan(){
+  const pm=load('pmode')||'table',pt=load('ptab')||'days';
+  let h=`<div class="seg big" role="group" aria-label="顯示方式"><button type="button" data-pm="table" class="${pm==='table'?'on':''}">📊 總表</button><button type="button" data-pm="day" class="${pm==='day'?'on':''}">🗓️ 每天</button></div>`;
+  if(pm==='table'){
+    h+=`<div class="seg" role="group" aria-label="總表種類"><button type="button" data-pt="days" class="${pt==='days'?'on':''}">十天總覽</button><button type="button" data-pt="stops" class="${pt==='stops'?'on':''}">全部站點</button></div>`;
+    const now=curDayIdx();
+    if(pt==='days'){
+      h+=`<div class="tbl"><table class="xl"><thead><tr><th>天</th><th>圖</th><th>地點</th><th>主要景點</th><th>🏨 住宿</th><th>🚗 開車</th><th>提醒</th></tr></thead><tbody>${DAYS.map((d,i)=>{const l=dayStops(i),sp=l.filter(s=>s.ty!=='交通'&&s.ty!=='住宿'),c=planCheck(i),ho=hotelOf(i),hrs=d.noCar?d.driveH:c.driveMin/60,f=sp.find(s=>(T.PHOTO||{})[s.id]||s.img)||sp[0]||l[0],nW=c.warns.length;
+        return `<tr class="${i===sel?'cur':''} ${i===now?'today':''}" data-goday="${i}"><th><b>${i+1}</b><small>${md(d.d)}（${wd(d.d)}）</small></th><td>${f?thumb(f):''}</td><td><b>${esc(dayDoc(i).city||d.city)}</b>${dayIcons(i)}</td><td>${sp.slice(0,3).map(s=>esc(s.n)).join('、')}${sp.length>3?`<span class="muted"> 等 ${sp.length} 站</span>`:''}${!sp.length?'<span class="muted">—</span>':''}</td><td>${ho?esc(ho.n):'—'}</td><td class="${hrs>4?'bad':''}">${d.noCar?'—':Math.round(hrs*10)/10+' 時'}</td><td>${nW?`<span class="pill r">⚠ ${nW}</span>`:'<span class="pill g">✓</span>'}</td></tr>`}).join('')}</tbody></table></div><p class="muted">表格可以左右滑；點任一列就打開那一天。</p>`;
+    }else{
+      const est={};DAYS.forEach((_,i)=>Object.assign(est,planCheck(i).est));
+      h+=`<div class="tbl"><table class="xl"><thead><tr><th>天</th><th>時間</th><th>圖</th><th>地點</th><th>類型</th><th>營業時間</th><th>注意</th></tr></thead><tbody>${DAYS.map((d,i)=>dayStops(i).map((s,k)=>`<tr class="${i%2?'alt':''}" data-sview="${esc(s.id)}"><th>${k===0?`<b>${i+1}</b><small>${md(d.d)}</small>`:''}</th><td>${s.t?esc(s.t):(est[s.id]!=null?`<span class="muted">約${m2hm(est[s.id])}</span>`:'—')}</td><td>${thumb(s)}</td><td><b>${esc(s.n)}</b>${s.done?' ✅':''}</td><td>${(TYI[s.ty]||TYI['其他'])[0]} ${esc(s.ty||'')}</td><td>${esc(String(s.hr||'—').split('\n')[0])}</td><td>${s.wn?`<span style="color:var(--red)">⚠ ${esc(s.wn)}</span>`:''}</td></tr>`).join('')).join('')}</tbody></table></div><p class="muted">表格可以左右滑；點任一列看那一站的詳細資料。</p>`;
+    }
+    return h;
+  }
   const mAll=load('planMapAll');
-  let h=`<div class="card"><h2><span>${mAll?'全程路線':`第${sel+1}天路線・${md(DAYS[sel].d)}（${wd(DAYS[sel].d)}）`}</span><button class="btn sm" type="button" data-act="mapAll">${mAll?'看選取的這一天':'看全程'}</button></h2>${mAll?routeMap(null):routeMap(sel)+dayRoute(sel)}</div>`;
-  // 選取的那天放最上面並展開；前面的天數收成一條（可點開）；後面的天數各自收起
+  h+=`<div class="card"><h2><span>${mAll?'全程路線':`第${sel+1}天路線・${md(DAYS[sel].d)}（${wd(DAYS[sel].d)}）`}</span><button class="btn sm" type="button" data-act="mapAll">${mAll?'看選取的這一天':'看全程'}</button></h2>${mAll?routeMap(null):routeMap(sel)+dayRoute(sel)}</div>`;
   const spots=i=>dayStops(i).filter(s=>s.ty!=='交通'&&s.ty!=='住宿').length;
-  const day=(i,open)=>{const d=DAYS[i],all=dayStopsAll(i),ho=hotelOf(i),n=spots(i);return `<details class="day" ${open?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b>${dayIcons(i)}</span><span class="pill" style="white-space:nowrap">${n?`當天景點有 ${n} 站`:'當天沒有排景點'}</span></summary><div class="in">
-   <div class="muted">住：${ho?esc(ho.n):'（不住宿）'}・原本規劃車程：${esc(d.drive)}</div>${checkCard(i,true)}${i===sel&&!mAll?'':dayRoute(i)}${stopList(all,true,i)}
-   <div class="btns"><button class="btn sm" type="button" data-addstop="${i}">＋新增地點</button><button class="btn sm" type="button" data-swap="${i}">和別天對調</button><button class="btn sm" type="button" data-hoteldays="${i}">住宿</button><button class="btn sm" type="button" data-daynote="${i}">這天的備註</button></div></div></details>`};
+  const day=(i,open)=>{const d=DAYS[i],all=simple()?dayStops(i):dayStopsAll(i),ho=hotelOf(i),n=spots(i);return `<details class="day" ${open?'open':''}><summary><span><span class="lbl">第${i+1}天・${md(d.d)}（${wd(d.d)}）${dayPlan(i)==='B'?'・備案 B':''}</span><br><b>${esc(dayDoc(i).city||d.city)}</b>${dayIcons(i)}</span><span class="pill" style="white-space:nowrap">${n?`當天景點有 ${n} 站`:'當天沒有排景點'}</span></summary><div class="in">
+   <div class="muted">🏨 ${ho?esc(ho.n):'（不住宿）'}・🚗 ${esc(d.drive)}</div>${checkCard(i,true)}${i===sel&&!mAll?'':dayRoute(i)}${simple()?compactList(all,i):stopList(all,true,i)}
+   ${simple()?'':`<div class="btns"><button class="btn sm" type="button" data-addstop="${i}">＋新增地點</button><button class="btn sm" type="button" data-swap="${i}">和別天對調</button><button class="btn sm" type="button" data-hoteldays="${i}">住宿</button><button class="btn sm" type="button" data-daynote="${i}">這天的備註</button></div>`}</div></details>`};
   if(sel>0)h+=`<details class="day earlier"><summary><span><span class="lbl">前面的行程</span><br><b>第 1${sel>1?`–${sel}`:''} 天（點開查看）</b></span><span class="pill" style="white-space:nowrap">共 ${sel} 天</span></summary><div class="in">${DAYS.slice(0,sel).map((_,i)=>day(i,false)).join('')}</div></details>`;
   h+=day(sel,true);
   if(sel<DAYS.length-1)h+=`<h3 style="margin:18px 4px 8px">後面的行程</h3>`+DAYS.slice(sel+1).map((_,k)=>day(sel+1+k,false)).join('');
-  h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">點上方日期，下面就會展開那一天；其他天收起來，一樣可以點開。地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；每一站都能寫備註。標「固定」的是已付款或已預約的項目，移動前會提醒。每天可以切換 A 正常／B 備案。</p></div>`;
+  if(!simple())h+=`<div class="card"><h2><span>行程調整</span><button class="btn sm" type="button" data-tool="log">${I.hist}修改紀錄 / 復原</button></h2><p class="muted" style="margin:0">點上方日期，下面就會展開那一天。地點可以新增、編輯、刪除、▲▼ 排序；整天可以和別天對調；標「固定」的是已付款或已預約的項目。</p></div>`;
   return h;
 }
 function stopForm(s){
@@ -647,11 +709,15 @@ function taxForm(x){
 
 /* ============ 工具 ============ */
 function vTools(){
-  const T2=[['sos','緊急電話','sos'],['jp','日文情境卡','talk'],['tax','退稅新制','tax'],['chk','我的行前清單','list'],['remind','時間提醒','cal'],['car','租車資料卡','car'],['hotels','所有住宿','bed'],['shop','購物代買清單','bag'],['apps','交通與天氣','app'],['log','修改紀錄','hist'],['me','我的身分與同步','user'],['backup','備份與離線手冊','save']];
-  return `<div class="card"><h2>常用工具</h2><div class="grid3">${T2.map(([k,n,i])=>`<button type="button" class="tool" data-tool="${k}">${I[i]}${n}</button>`).join('')}</div></div>`+calcHTML();
+  const all=[['sos','緊急電話','sos'],['jp','日文情境卡','talk'],['hotels','所有住宿','bed'],['apps','天氣・路況・交通','snow'],['calc','日幣換算','yen'],['tour','使用教學','user'],['tax','退稅新制','tax'],['chk','我的行前清單','list'],['remind','時間提醒','cal'],['car','租車資料卡','car'],['shop','購物代買清單','bag'],['log','修改紀錄','hist'],['me','我的身分與同步','user'],['backup','備份與離線手冊','save']];
+  const keep=['sos','jp','hotels','apps','calc','tour','me'];
+  const T2=simple()?all.filter(x=>keep.includes(x[0])):all;
+  return `<div class="card modecard"><h2>畫面模式</h2><div class="seg" role="group" aria-label="畫面模式"><button type="button" data-mode="simple" class="${simple()?'on':''}">👀 簡單模式</button><button type="button" data-mode="full" class="${simple()?'':'on'}">🧰 完整模式</button></div><p class="muted" style="margin:0">${simple()?'只看行程、導航、緊急電話。要記帳、看票券、改行程，請切到完整模式。':'所有功能都打開：記帳、票券、改行程。'}每支手機各自記住。</p></div>
+  <div class="card"><h2>常用工具</h2><div class="grid3">${T2.map(([k,n,i])=>`<button type="button" class="tool" data-tool="${k}">${I[i]||''}${n}</button>`).join('')}</div></div>`+calcHTML();
 }
 function tool(k){
-  if(k==='calc'){location.hash='money';calc.open=true;save('calcOpen',true);setTimeout(()=>{const c=$('#calc');c&&c.scrollIntoView()},60);return}
+  if(k==='tour'){location.hash='today';setTimeout(()=>startTour(true),300);return}
+  if(k==='calc'){const here=$('#calc');if(here){here.open=true;calc.open=true;save('calcOpen',true);here.scrollIntoView({block:'start'});return}location.hash='money';calc.open=true;save('calcOpen',true);setTimeout(()=>{const c=$('#calc');c&&c.scrollIntoView()},60);return}
   if(k==='sos')return sheet('緊急電話',`<table><tbody>${T.EMERG.map(([n,s,t])=>`<tr><td>${esc(n)}</td><td style="white-space:nowrap">${t?`<a href="tel:${esc(t)}" style="font-size:19px;font-weight:900">${esc(s)}</a>`:`<b>${esc(s)}</b>`}</td></tr>`).join('')}</tbody></table>
    <h3>今晚住宿</h3>${hotelOf(Math.max(0,curDayIdx()))?`<div class="jp addr">${esc(hotelOf(Math.max(0,curDayIdx())).addr)}</div>`:'—'}
    <h3>出事故時</h3><p class="muted">先確保安全、打 110 報警（保險理賠一定要有警察紀錄）、有人受傷打 119，再打給租車公司。人身傷害要有醫生正式診斷。</p>
@@ -733,10 +799,16 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.clos
 
 /* ============ 事件 ============ */
 document.addEventListener('click',async e=>{
+  const tr=e.target.closest('tr[data-goday],tr[data-sview]');if(tr&&!e.target.closest('a,button')){if(tr.dataset.goday!==undefined){sel=+tr.dataset.goday;save('pmode','day');render();scrollTo(0,0)}else stopView(tr.dataset.sview);return}
   const t=e.target.closest('button,a,[data-day]');if(!t)return;const ds=t.dataset;
   // 底部分頁：點一下打開，再點一下同一個就收起來、回到原本的畫面
   if(t.closest('#tabs')){const k=(t.getAttribute('href')||'').slice(1);if(k===view){e.preventDefault();if(view==='today'){scrollTo(0,0)}else if(view!==prevView){route.back=true;location.hash=prevView}else if(view!=='today'){route.back=true;location.hash='today'}}return}
   if(ds.day!==undefined&&!t.closest('#sheet')){sel=+ds.day;render();return}
+  if(ds.sview){stopView(ds.sview);return}
+  if(ds.goto){openSecs.add(ds.goto);const el=document.getElementById('sec-'+ds.goto);if(el){el.open=true;el.scrollIntoView({behavior:'smooth',block:'start'})}return}
+  if(ds.mode){MODE=ds.mode;save('mode',MODE);toast(MODE==='simple'?'已切換到簡單模式':'已切換到完整模式：記帳、票券、改行程都打開了');render();return}
+  if(ds.pm){save('pmode',ds.pm);render();return}
+  if(ds.pt){save('ptab',ds.pt);render();return}
   if(ds.safedel){if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='確定刪？';setTimeout(()=>{t.dataset.sure='';t.textContent='刪'},3000);return}putSafe(sel,safeItems(sel).filter(x=>x.id!==ds.safedel));toast('已刪除這一項');return}
   if(ds.safeedit){const x=safeItems(sel).find(y=>y.id===ds.safeedit);const row=t.closest('.chk');if(!x||!row)return;row.innerHTML=`<input value="${esc(x.t)}" style="flex:1;min-width:0;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card);color:var(--ink);font-size:16px"><button class="btn sm blue" type="button">好</button>`;const inp=row.querySelector('input');inp.focus();row.querySelector('button').onclick=()=>{const v=inp.value.trim();if(v)putSafe(sel,safeItems(sel).map(y=>y.id===x.id?{...y,t:v}:y));else rerender()};return}
   if(ds.done){const s=stops().find(x=>x.id===ds.done);if(s&&!s.done)popIt(s.id);if(s)putSh('stops',s.id,{...s,done:!s.done});return}
@@ -774,7 +846,7 @@ document.addEventListener('click',async e=>{
     const c=$('#calc');if(c)c.outerHTML=calcHTML();return}
   if(ds.act){({addExp:()=>expForm(),addExpPhoto:()=>expForm(null,{pick:1}),addTix:()=>tixForm(),addStop:()=>stopForm(),cacheAll,csv,fundcsv,report,handbook,ics,backup,a2hsHide:()=>{save('a2hsHide',1);rerender()},mapAll:()=>{save('planMapAll',!load('planMapAll'));rerender()}})[ds.act]?.()}
 });
-document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.safeday!==undefined){const m=load('safeOpen')||{};m[e.target.dataset.safeday]=e.target.open;save('safeOpen',m);const l=e.target.querySelector('summary .lbl');if(l)l.textContent=e.target.open?'收起 ▲':'展開 ▼';return}if(e.target.id==='calc'){calc.open=e.target.open;save('calcOpen',calc.open);const s=e.target.querySelector('summary .lbl');if(s)s.textContent=calc.open?'收起 ▲':'展開 ▼'}},true);
+document.addEventListener('toggle',e=>{if(e.target.dataset&&e.target.dataset.sec){e.target.open?openSecs.add(e.target.dataset.sec):openSecs.delete(e.target.dataset.sec)}if(e.target.dataset&&e.target.dataset.safeday!==undefined){const m=load('safeOpen')||{};m[e.target.dataset.safeday]=e.target.open;save('safeOpen',m);const l=e.target.querySelector('summary .lbl');if(l)l.textContent=e.target.open?'收起 ▲':'展開 ▼';return}if(e.target.id==='calc'){calc.open=e.target.open;save('calcOpen',calc.open);const s=e.target.querySelector('summary .lbl');if(s)s.textContent=calc.open?'收起 ▲':'展開 ▼'}},true);
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.safe!==undefined){const dd=dayDoc(sel),sf={...(dd.safe||{}),[t.dataset.safe]:t.checked};if(t.checked){popIt(t.dataset.safe);const SI=safeItems(sel);if(SI.length&&SI.every(x=>sf[x.id]))setTimeout(snowfall,250)}putSh('days','d'+sel,{...dd,safe:sf});return}
   if(t.dataset.shop){const p=shopItems().find(x=>x.id===t.dataset.shop);putSh('shop',p.id,{...p,got:t.checked});return}
